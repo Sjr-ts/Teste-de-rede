@@ -47,6 +47,10 @@
                         <i class="fas fa-desktop nav-icon"></i><span>Computadores</span>
                         <span class="nav-badge" id="nav-total">0</span>
                     </button>
+                    <button onclick="showSection('ramais')" class="nav-btn" data-section="ramais">
+                        <i class="fas fa-phone-alt nav-icon"></i><span>Ramais</span>
+                        <span class="nav-badge" id="nav-ramais-total">0</span>
+                    </button>
                     <button onclick="showSection('monitoramento')" class="nav-btn" data-section="monitoramento">
                         <i class="fas fa-heartbeat nav-icon"></i><span>Monitoramento</span>
                     </button>
@@ -75,13 +79,10 @@
                     <button onclick="showSection('software-licencas')" class="nav-btn" data-section="software-licencas">
                         <i class="fas fa-key nav-icon"></i><span>Software</span>
                     </button>
-                    <button onclick="showSection('ramais')" class="nav-btn" data-section="ramais">
-                        <i class="fas fa-phone-alt nav-icon"></i><span>Ramais</span>
-                    </button>
                 </div>
             </div>
 
-            <!-- Cadastro / gestão: recolhido -->
+            <!-- Cadastro / sistema: recolhido -->
             <div class="nav-group collapsed" id="navg-gestao">
                 <button type="button" class="nav-group-toggle" onclick="toggleNavGroup(this)" aria-expanded="false">
                     <span class="nav-group-label"><i class="fas fa-layer-group nav-icon"></i><span>Cadastros</span></span><i class="fas fa-chevron-down nav-chevron"></i>
@@ -96,15 +97,6 @@
                     <button onclick="showSection('relatorios')" class="nav-btn" data-section="relatorios">
                         <i class="fas fa-chart-bar nav-icon"></i><span>Relatórios</span>
                     </button>
-                </div>
-            </div>
-
-            <!-- Sistema: recolhido -->
-            <div class="nav-group collapsed" id="navg-sistema">
-                <button type="button" class="nav-group-toggle" onclick="toggleNavGroup(this)" aria-expanded="false">
-                    <span class="nav-group-label"><i class="fas fa-sliders-h nav-icon"></i><span>Sistema</span></span><i class="fas fa-chevron-down nav-chevron"></i>
-                </button>
-                <div class="nav-group-items">
                     <button onclick="showSection('logs')" class="nav-btn" data-section="logs">
                         <i class="fas fa-history nav-icon"></i><span>Histórico</span>
                     </button>
