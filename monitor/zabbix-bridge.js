@@ -270,12 +270,21 @@ async function enriquecerDisponibilidade(hosts) {
 }
 
 /** Busca host por IP ou nome. */
-async function buscarHostPorIp(ip) {
+async function buscarHostPorIp(ip, nome) {
     const hosts = await authCall('host.get', {
         output: ['hostid', 'host', 'name', 'status'],
         selectInterfaces: ['ip', 'available', 'error']
     });
-    const match = hosts.filter(h => h.interfaces && h.interfaces.some(i => i.ip === ip));
+    let match = hosts.filter(h => h.interfaces && h.interfaces.some(i => i.ip === ip));
+    // Agentes ativos podem aparecer no Zabbix com o IP do bridge/NAT docker
+    // (172.22.0.1) em vez do IP real da rede. Nesse caso casa pelo NOME do
+    // computador — os dados de CPU/RAM/uptime existem e nao podem ser
+    // descartados por causa da interface errada.
+    if (!match.length && nome) {
+        const alvo = String(nome).toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        match = hosts.filter(h => norm(h.host) === alvo || norm(h.name) === alvo);
+    }
     // Prefere hosts HABILITADOS (status=0); se so houver desabilitados,
     // retorna o desabilitado e quem decide e o chamador (badge "desativado").
     return match.find(h => String(h.status) === '0') || match[0] || null;
@@ -663,9 +672,9 @@ async function resumoMonitoramento() {
 }
 
 /** Gera dados de monitoramento para um host especifico do inventario. */
-async function monitoramentoHost(ip) {
+async function monitoramentoHost(ip, nome) {
     try {
-        let host = await buscarHostPorIp(ip);
+        let host = await buscarHostPorIp(ip, nome);
         // PC local: o agente fala via 127.0.0.1 e o NAT do Docker faz o Zabbix
         // registrar a interface com o IP do bridge (172.x), nao o IP da placa.
         // Nesse caso casa pelo hostname do Windows, que e o mesmo do agente.
@@ -1223,6 +1232,9 @@ function detectarMudancasIp(computadores, hosts) {
             || ifaces.find(i => String(i.main) === '1') || ifaces[0];
         const ipZabbix = iface && iface.ip ? String(iface.ip).trim() : '';
         if (!ehIpValido(ipZabbix)) continue; // loopback/lixo nunca vira cadastro
+        // IP de bridge/NAT do Docker (172.16/12) e artefato do contentor, nao
+        // o IP real do PC. Nunca sincronizar isso para o cadastro.
+        if (/^172\.(1[6-9]|2\d|3[01])\./.test(ipZabbix)) continue;
 
         // 1) vinculo forte: tag inventario_id — so aceito quando o nome do
         //    host combina com o do computador. Tags de hosts antigos podem
@@ -1490,12 +1502,17 @@ const CACHE_TTL_MS = 10000;
  * Usa cache de 60s para evitar sobrecarga na API.
  * Retorna array com { host, nome, ip, cpu, ram, disco, uptime, disponivel, latenciaMs, perdaPct }
  */
+/** Invalida caches de metricas (chamado quando o cadastro muda de IP). */
+function limparCache() {
+    _cacheMetricas = null;
+    _cacheMetricasTs = 0;
+}
+
 async function dadosCompletosZabbix() {
     const now = Date.now();
-    if (_cacheMetricas && (now - _cacheMetricasTs) < CACHE_TTL_MS) {
-        return _cacheMetricas;
-    }
-
+    // Sempre le dados frescos: o cache interno guardava ipReal antigo depois
+    // de uma troca de IP/correcao de cadastro e fazia as metricas do agente
+    // remoto aparecerem como "Indisp." no painel.
     try {
         const hosts = await listarHosts();
         if (!hosts || !hosts.length) return [];
@@ -1589,6 +1606,21 @@ async function dadosCompletosZabbix() {
                 host: h.host,
                 nome: h.name,
                 ip,
+                // IP real do inventario quando a interface do Zabbix e o bridge
+                // do Docker/NAT (ex.: 172.22.0.1). Assim as metricas batem com
+                // a linha do painel pelo nome do computador.
+                ipReal: (function() {
+                    const ipIface = String(ip || '');
+                    if (!/^172\.(1[6-9]|2\d|3[01])\./.test(ipIface)) return null;
+                    try {
+                        const db = JSON.parse(require('fs').readFileSync(
+                            require('path').join(__dirname, '..', 'data.json'), 'utf8'));
+                        const alvo = String(h.host || h.name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        const comp = (db.computadores || []).find(c =>
+                            String(c.nomePc || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === alvo);
+                        return comp ? String(comp.ipAddress || '').trim() : null;
+                    } catch (e) { return null; }
+                })(),
                 cpu: metricas.cpu,
                 ram: metricas.ram,
                 disco: metricas.disco,
@@ -1614,6 +1646,7 @@ async function dadosCompletosZabbix() {
 }
 module.exports = {
     authCall,
+    limparCache,
     dadosCompletosZabbix,
     sincronizarHostsInventario,
     sincronizarManutencoes,

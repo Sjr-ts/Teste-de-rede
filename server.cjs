@@ -220,9 +220,19 @@ async function enriquecerPainelComZabbix(painel) {
 
         if (Array.isArray(dadosZb) && dadosZb.length) {
             const zbMap = {};
-            for (const z of dadosZb) { if (!zbMap[z.ip] || zbMap[z.ip].disponivel === null) zbMap[z.ip] = z; }
+            for (const z of dadosZb) {
+                if (z.ip && (!zbMap[z.ip] || zbMap[z.ip].disponivel === null)) zbMap[z.ip] = z;
+                if (z.ipReal && (!zbMap[z.ipReal] || zbMap[z.ipReal].disponivel === null)) zbMap[z.ipReal] = z;
+            }
             for (const linha of painel.linhas) {
-                const z = zbMap[linha.ip];
+                let z = zbMap[linha.ip];
+                if (!z) {
+                    const alvo = String(linha.nome || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    z = dadosZb.find(d => {
+                        const n = String(d.host || d.nome || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        return n && n === alvo;
+                    }) || null;
+                }
                 const localFresco = linha.ultimoHorario && (now - new Date(linha.ultimoHorario).getTime()) < 120000;
                 const ehLocalFresco = !!linha.local && localFresco;
                 if (z) {
@@ -256,8 +266,16 @@ async function enriquecerPainelComZabbix(painel) {
                     // se o PC responde ping mas o agente caiu, NAO rebaixamos o
                     // estado para SEM_RESPOSTA (seria falso: o PC esta UP). So
                     // sinalizamos agenteOk=false para o frontend mostrar.
+                    const intervaloSeg = (monitor && monitor.obterLimites)
+                        ? null : null; // configuracao do coletor em monitor/service.js
+                    let janelasPingMs = 180000;
+                    try {
+                        const mcfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'monitor', 'config.json'), 'utf8'));
+                        const s = ((mcfg && mcfg.coletor && mcfg.coletor.intervaloSegundos) || 60) * 3;
+                        janelasPingMs = Math.max(60000, s * 1000);
+                    } catch (e) {}
                     const pingFrescoOk = !!linha.ultimoHorario &&
-                        (now - new Date(linha.ultimoHorario).getTime()) < (config.coletor.intervaloSegundos || 60) * 3000;
+                        (now - new Date(linha.ultimoHorario).getTime()) < janelasPingMs;
                     if (indisponivelZb) {
                         linha.agenteOk = false;
                         // so rebaixa se o proprio ping tambem falhou/esta velho
@@ -313,9 +331,19 @@ async function enriquecerPainelComZabbix(painel) {
 
         if (Array.isArray(metricasZb) && metricasZb.length) {
             const mzMap = {};
-            for (const m of metricasZb) { if (m.ip) mzMap[m.ip] = m; }
+            for (const m of metricasZb) {
+                if (m.ip) mzMap[m.ip] = m;
+                if (m.ipReal) mzMap[m.ipReal] = m;
+            }
             for (const linha of painel.linhas) {
-                const mz = mzMap[linha.ip];
+                let mz = mzMap[linha.ip];
+                if (!mz) {
+                    const alvo = String(linha.nome || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    mz = metricasZb.find(m => {
+                        const n = String(m.host || m.nome || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        return n && n === alvo;
+                    }) || null;
+                }
                 if (mz) {
                     // Se o host esta indisponível no Zabbix, nao aplicar metricas do cache
                     const z = linha.zabbix || {};
@@ -348,7 +376,9 @@ async function enriquecerPainelComZabbix(painel) {
                 }
             }
         }
-    } catch (e) {}
+    } catch (e) {
+        console.error('[enriquecer] ' + (e && e.message ? e.message : e));
+    }
     return painel;
 }
 
@@ -408,6 +438,16 @@ function gravarJsonAtomico(file, obj) {
         fs.closeSync(fd);
     }
     fs.renameSync(tmp, file);
+    // Cadastro mudou (ex.: correcao de IP): cache de metricas do Zabbix pode
+    // estar com ipReal antigo — invalida para o proximo painel ja usar o novo.
+    try {
+        _zbCache.metricas = null;
+        _zbCache.dados = null;
+        _zbCache.metricasTs = 0;
+        _zbCache.dadosTs = 0;
+        const zb = require('./monitor/zabbix-bridge');
+        if (zb.limparCache) zb.limparCache();
+    } catch (e) {}
 }
 
 /** Le data.json com seguranca (BOM, JSON invalido, arquivo ausente). */
@@ -1120,7 +1160,11 @@ app.get('/api/zabbix/resumo', async (req, res) => {
 app.get('/api/zabbix/host/:ip', async (req, res) => {
     try {
         const zb = require('./monitor/zabbix-bridge');
-        res.json(await zb.monitoramentoHost(decodeURIComponent(req.params.ip)));
+        const nome = req.query.nome ? String(req.query.nome) : '';
+        const db = carregarDados();
+        const comp = (db.computadores || []).find(c =>
+            c && String(c.ipAddress || '').trim() === decodeURIComponent(req.params.ip));
+        res.json(await zb.monitoramentoHost(decodeURIComponent(req.params.ip), nome || (comp && comp.nomePc)));
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

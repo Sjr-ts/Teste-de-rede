@@ -16,6 +16,23 @@
       "sistemaOperacional": "Microsoft Windows 10 Home Single Language 10.0.19045",
       "fornecedor": "LENOVO",
       "macAddress": "C8:A3:62:EA:97:A4"
+    },
+    {
+      "id": 2,
+      "nomePc": "TERM-COMPRAS10",
+      "ipAddress": "192.168.0.108",
+      "status": "ATIVO",
+      "dataCadastro": "2026-11-30T15:58:02.553Z",
+      "departamento": "TI",
+      "_origem": "INSTALADOR_AGENTE",
+      "numeroSerie": "Default string",
+      "modeloMarca": "AFOX IH110D4-MA5",
+      "processador": "Intel(R) Pentium(R) Gold G5500 CPU @ 3.80GHz",
+      "memoriaRam": "7.9 GB",
+      "armazenamento": "C: 238 GB (livre 150 GB)",
+      "sistemaOperacional": "Microsoft Windows 10 Pro 10.0.19045",
+      "fornecedor": "AFOX",
+      "macAddress": "00:AF:AE:68:61:3F"
     }
   ],
   "manutencoes": [
@@ -1708,6 +1725,46 @@
     }
   ],
   "logs": [
+    {
+      "id": 666,
+      "usuario": "INSTALADOR",
+      "acao": "ALTERACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 2,
+      "descricao": "Dados preenchidos automaticamente pelo instalador: TERM-COMPRAS10 (192.168.0.108)",
+      "dataAtividade": "2026-11-30T16:11:59.899Z",
+      "ipAddress": "192.168.0.108"
+    },
+    {
+      "id": 665,
+      "usuario": "INSTALADOR",
+      "acao": "ALTERACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 2,
+      "descricao": "Dados preenchidos automaticamente pelo instalador: TERM-COMPRAS10 (192.168.0.108)",
+      "dataAtividade": "2026-11-30T16:08:15.532Z",
+      "ipAddress": "192.168.0.108"
+    },
+    {
+      "id": 664,
+      "usuario": "INSTALADOR",
+      "acao": "ALTERACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 2,
+      "descricao": "Dados preenchidos automaticamente pelo instalador: TERM-COMPRAS10 (192.168.0.108)",
+      "dataAtividade": "2026-11-30T16:00:34.269Z",
+      "ipAddress": "192.168.0.108"
+    },
+    {
+      "id": 663,
+      "usuario": "INSTALADOR",
+      "acao": "CRIACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 2,
+      "descricao": "Computador cadastrado automaticamente pelo instalador do agente: TERM-COMPRAS10 (192.168.0.108)",
+      "dataAtividade": "2026-11-30T15:58:02.554Z",
+      "ipAddress": "192.168.0.108"
+    },
     {
       "id": 662,
       "usuario": "INSTALADOR",
@@ -7730,5 +7787,5 @@
     }
   ],
   "alertas": [],
-  "_rev": 290
+  "_rev": 296
 }
