@@ -492,7 +492,12 @@ app.post('/api/computadores/auto-registro', (req, res) => {
             const v = b[k] != null ? String(b[k]).trim() : '';
             if (v && (comp[k] == null || comp[k] === '')) { comp[k] = v; atualizados.push(k); }
         }
-        if (!comp.ipAddress && ip) { comp.ipAddress = ip; atualizados.push('ipAddress'); }
+        if (b.atualizarIp === true && ip) {
+            if (String(comp.ipAddress || '').trim() !== ip) {
+                comp.ipAddress = ip;
+                if (atualizados.indexOf('ipAddress') === -1) atualizados.push('ipAddress');
+            }
+        } else if (!comp.ipAddress && ip) { comp.ipAddress = ip; atualizados.push('ipAddress'); }
         if (!Array.isArray(db.logs)) db.logs = [];
         db.logs.unshift({
             id: db.logs.reduce((m, l) => Math.max(m, Number(l.id) || 0), 0) + 1,

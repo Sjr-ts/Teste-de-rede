@@ -19,6 +19,23 @@ function Log($msg) {
     Write-Host $linha
 }
 
+# Avisa a aplicacao quando o IP da maquina muda (IP adaptativo de verdade).
+function EnviarIpParaAplicacao([string]$ip, [string]$servidor) {
+    if (-not $ip) { return }
+    try {
+        $base = 'http://' + $servidor + ':5903'
+        $sess = $null
+        $cred = @{ username = 'admin'; senha = 'admin123' } | ConvertTo-Json -Compress
+        $null = Invoke-WebRequest -SessionVariable sess -Uri ($base + '/api/auth/login') -Method Post `
+                  -ContentType 'application/json' -Body $cred -TimeoutSec 10
+        $corpo = @{ nomePc = $env:COMPUTERNAME; ipAddress = $ip; atualizarIp = $true } | ConvertTo-Json -Compress
+        $r = Invoke-RestMethod -WebSession $sess -Uri ($base + '/api/computadores/auto-registro') -Method Post `
+                  -ContentType 'application/json' -Body $corpo -TimeoutSec 15
+        if ($r.ok) { Log ('IP enviado a aplicacao: ' + $ip) }
+        else { Log 'ERRO: aplicacao nao aceitou o novo IP.' }
+    } catch { Log ('ERRO ao enviar IP: ' + $_.Exception.Message) }
+}
+
 function Get-BaseDir {
     if ($PSScriptRoot) { return $PSScriptRoot }
     if ($MyInvocation -and $MyInvocation.ScriptName) { return (Split-Path $MyInvocation.ScriptName -Parent) }
@@ -102,6 +119,7 @@ if ($mAtual.Success) { $serverAtual = $mAtual.Groups[1].Value.Trim() }
 $serverIp = Get-ServerIp $serverAtual
 $ipReal = Get-IpReal
 $mudou = $false
+$ipMudou = $false
 
 # IP adaptativo SEM UserParameter: o Agent 2 nao consegue executar cmd.exe
 # neste Windows ("Acesso negado" ate para "echo OK"). O metadata e gravado
@@ -121,7 +139,7 @@ if (-not $mMeta.Success) {
     $mudou = $true; Log "Corrigido: HostMetadata gravado ($metaEsperado)."
 } elseif ($mMeta.Groups[1].Value.Trim() -ne $metaEsperado) {
     $txt = $txt -replace '(?m)^HostMetadata=.*$', "HostMetadata=$metaEsperado"
-    $mudou = $true; Log "Corrigido: IP mudou -> HostMetadata=$metaEsperado."
+    $mudou = $true; $ipMudou = $true; Log "Corrigido: IP mudou -> HostMetadata=$metaEsperado."
 }
 if ($txt -match '(?m)^PidFile=') {
     $txt = $txt -replace '(?m)^PidFile=.*\r?\n?', ''
@@ -142,6 +160,7 @@ if ($mudou) {
     try { Restart-Service -Name $serviceName -Force -ErrorAction SilentlyContinue } catch {}
     Start-Sleep -Seconds 3
 }
+if ($ipMudou) { EnviarIpParaAplicacao $ipReal $serverIp }
 
 $metaFinal = [regex]::Match((Get-Content $conf -Raw), '(?m)^HostMetadata=(.*)$')
 if ($metaFinal.Success) { Log ('Metadata efetivo: ' + $metaFinal.Groups[1].Value.Trim() + ' (servidor: ' + $serverIp + ')') }

@@ -1224,10 +1224,19 @@ function detectarMudancasIp(computadores, hosts) {
         const ipZabbix = iface && iface.ip ? String(iface.ip).trim() : '';
         if (!ehIpValido(ipZabbix)) continue; // loopback/lixo nunca vira cadastro
 
-        // 1) vinculo forte: tag inventario_id
+        // 1) vinculo forte: tag inventario_id — so aceito quando o nome do
+        //    host combina com o do computador. Tags de hosts antigos podem
+        //    apontar para IDs reaproveitados e sobrescrever o IP errado.
         const tagId = (h.tags || []).find(t => t.tag === 'inventario_id' && t.value);
-        let comp = tagId && porId[String(tagId.value)] ? porId[String(tagId.value)] : null;
-        let fonte = comp ? 'tag' : '';
+        let comp = null, fonte = '';
+        if (tagId && porId[String(tagId.value)]) {
+            const candidato = porId[String(tagId.value)];
+            const nHost = normalizarNome(h.name || h.host);
+            const nComp = normalizarNome(candidato.nomePc || candidato.nome);
+            if (nHost && nComp && (nHost === nComp || nHost.indexOf(nComp) >= 0 || nComp.indexOf(nHost) >= 0)) {
+                comp = candidato; fonte = 'tag';
+            }
+        }
         // 2) fallback: nome normalizado (host.name/host)
         if (!comp) {
             const n = normalizarNome(h.name || h.host);
