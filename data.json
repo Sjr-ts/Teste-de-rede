@@ -1709,6 +1709,16 @@
   ],
   "logs": [
     {
+      "id": 662,
+      "usuario": "INSTALADOR",
+      "acao": "ALTERACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 1,
+      "descricao": "Dados preenchidos automaticamente pelo instalador: TERM-NOT-TI (192.168.0.238)",
+      "dataAtividade": "2026-11-30T15:18:08.130Z",
+      "ipAddress": "192.168.0.238"
+    },
+    {
       "id": 661,
       "usuario": "AGENTE",
       "acao": "REDE_CONECTADA",
@@ -7720,5 +7730,5 @@
     }
   ],
   "alertas": [],
-  "_rev": 289
+  "_rev": 290
 }

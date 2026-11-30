@@ -776,13 +776,24 @@ function obterPainel() {
             ? 'SEM_DADOS'
             : (s.ultimoResultado || 'SEM_DADOS');
     }
+    // PC local com metricas reais frescas e ACESSIVEL desde o primeiro segundo:
+    // logo apos reinstalar o agente ainda nao existe entrada no state.json
+    // (o ciclo de ping roda a cada 60s), mas a maquina obviamente esta viva.
+    // Sem isso aparecia "Sem Dados" com CPU/RAM/TEMPO REAL logo ao lado.
+    try {
+        if (metricasLocais && metricasLocais.quando &&
+            (Date.now() - new Date(metricasLocais.quando).getTime()) < 120000) {
+            const ipLocal = obterIpLocalReal();
+            if (ipLocal && alvos.some(a => a.ip === ipLocal)) estadoEfetivo[ipLocal] = 'ACESSIVEL';
+        }
+    } catch (e) {}
     const estados = Object.values(estadoEfetivo);
     const acessiveis = estados.filter(e => e === 'ACESSIVEL').length;
     const semResposta = estados.filter(e => e === 'SEM_RESPOSTA').length;
     const desligadosEsperados = estados.filter(e => e === 'DESLIGADO_ESPERADO').length;
     const empresaParada = estados.filter(e => e === 'EMPRESA_PARADA').length;
     const ipObsoleto = estados.filter(e => e === 'IP_OBSOLETO').length;
-    const semDados = alvos.length - Object.keys(estado).length + estados.filter(e => e === 'SEM_DADOS').length;
+    const semDados = alvos.filter(a => !estadoEfetivo[a.ip] || estadoEfetivo[a.ip] === 'SEM_DADOS').length;
     // instaveis = hosts com oscilacao (falha+ok na janela) mas que NAO estao
     // classificados como desligado esperado, para nao dupla-contar
     const instaveis = Object.values(estado).filter(s =>
