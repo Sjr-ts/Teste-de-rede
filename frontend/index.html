@@ -13,7 +13,7 @@
     <script src="vendor/chart.umd.min.js"></script>
 
     <link rel="stylesheet" href="vendor/css/all.min.css">
-    <link rel="stylesheet" href="css/style.css?v=5122-kpis-sem-duplicata">
+    <link rel="stylesheet" href="css/style.css?v=20261130-modulo-alertas">
     <style>
         .print-header, .print-footer { display: none; }
     </style>
@@ -61,10 +61,10 @@
                 </div>
             </div>
 
-            <!-- Rotina: recolhido, so abre quando precisar -->
-            <div class="nav-group collapsed" id="navg-operacoes">
+            <!-- Tudo o que nao e uso diario, em um unico lugar -->
+            <div class="nav-group collapsed" id="navg-gestao">
                 <button type="button" class="nav-group-toggle" onclick="toggleNavGroup(this)" aria-expanded="false">
-                    <span class="nav-group-label"><i class="fas fa-wrench nav-icon"></i><span>Serviços</span></span><i class="fas fa-chevron-down nav-chevron"></i>
+                    <span class="nav-group-label"><i class="fas fa-layer-group nav-icon"></i><span>Outros</span></span><i class="fas fa-chevron-down nav-chevron"></i>
                 </button>
                 <div class="nav-group-items">
                     <button onclick="showSection('manutencoes')" class="nav-btn" data-section="manutencoes">
@@ -79,15 +79,6 @@
                     <button onclick="showSection('software-licencas')" class="nav-btn" data-section="software-licencas">
                         <i class="fas fa-key nav-icon"></i><span>Software</span>
                     </button>
-                </div>
-            </div>
-
-            <!-- Cadastro / sistema: recolhido -->
-            <div class="nav-group collapsed" id="navg-gestao">
-                <button type="button" class="nav-group-toggle" onclick="toggleNavGroup(this)" aria-expanded="false">
-                    <span class="nav-group-label"><i class="fas fa-layer-group nav-icon"></i><span>Cadastros</span></span><i class="fas fa-chevron-down nav-chevron"></i>
-                </button>
-                <div class="nav-group-items">
                     <button onclick="showSection('departamentos')" class="nav-btn" data-section="departamentos">
                         <i class="fas fa-sitemap nav-icon"></i><span>Setores</span>
                     </button>
@@ -924,7 +915,7 @@
 
     <script src="vendor/jspdf.umd.min.js"></script>
     <script src="vendor/jspdf.plugin.autotable.min.js"></script>
-<script src="js/app.js?v=5122-kpis-sem-duplicata"></script>
-<script src="js/monitor.js?v=5122-kpis-sem-duplicata"></script>
+<script src="js/app.js?v=20261130-modulo-alertas"></script>
+<script src="js/monitor.js?v=20261130-modulo-alertas"></script>
 </body>
 </html>
