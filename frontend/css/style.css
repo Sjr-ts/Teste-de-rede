@@ -46,6 +46,23 @@
     0%, 100% { box-shadow: 0 0 0 0 rgba(0, 230, 118, .55); opacity: 1; }
     55% { box-shadow: 0 0 0 7px rgba(0, 230, 118, 0); opacity: .75; }
 }
+/* Telas agrupadas com abas internas */
+.hub-tabs {
+    display: flex; gap: 6px; flex-wrap: wrap;
+    padding: 6px 8px 0;
+}
+.hub-tab {
+    padding: 8px 16px; font-size: 11px; font-weight: 700;
+    color: var(--text-secondary); background: rgba(255,255,255,.02);
+    border: 1px solid var(--border); border-radius: 10px 10px 0 0;
+    border-bottom: 2px solid transparent; cursor: pointer;
+    transition: color .15s, background .15s, border-color .15s;
+}
+.hub-tab:hover { color: var(--text-primary); background: rgba(255,255,255,.05); }
+.hub-tab.ativa { color: var(--cyan); background: var(--cyan-bg); border-color: var(--border-hover); border-bottom-color: var(--cyan); }
+.hub-panes { padding: 14px 8px 0; }
+.hub-pane.hidden { display: none; }
+
 /* Aviso de previsão visual (opt-in por ?mock=N) */
 .mon-preview-aviso {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;

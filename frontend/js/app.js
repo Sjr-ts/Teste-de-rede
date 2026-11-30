@@ -1444,7 +1444,77 @@ function checkAuth() {
 // ==========================================
 // NAVIGATION
 // ==========================================
+// Telas com abas: 9 seções antigas continuam existindo, apenas agrupadas.
+var HUBS = {
+    servicos: [
+        { id: 'manutencoes', label: 'Manutenções', load: function(){ loadManutencoes(0); } },
+        { id: 'ordens-servico', label: 'Ordens', load: function(){ loadOrdensServico(0); } },
+        { id: 'trocas', label: 'Trocas', load: function(){ loadTrocas(); } },
+        { id: 'software-licencas', label: 'Software', load: function(){ loadSoftwareLicencas(0); } }
+    ],
+    cadastros: [
+        { id: 'departamentos', label: 'Setores', load: function(){ loadDepartamentos(); } },
+        { id: 'usuarios', label: 'Usuários', load: function(){ loadUsuarios(); } },
+        { id: 'relatorios', label: 'Relatórios', load: function(){ loadRelatorios(); } }
+    ],
+    sistema: [
+        { id: 'logs', label: 'Histórico', load: function(){ loadLogs(0); } },
+        { id: 'admin', label: 'Ferramentas', load: function(){ loadAdmin(); } }
+    ]
+};
+var _hubAtivos = {};
+function montarHubs() {
+    Object.keys(HUBS).forEach(function(hub) {
+        var tabs = document.getElementById(hub + '-tabs');
+        var panes = document.getElementById(hub + '-panes');
+        if (!tabs || !panes) return;
+        tabs.innerHTML = HUBS[hub].map(function(t, i) {
+            return '<button class="hub-tab' + (i === 0 ? ' ativa' : '') + '" data-hub="' + hub + '" data-id="' + t.id + '" onclick="hubTrocar(\'' + hub + '\',\'' + t.id + '\')">' + t.label + '</button>';
+        }).join('');
+        HUBS[hub].forEach(function(t, i) {
+            var sec = document.getElementById(t.id);
+            if (!sec) return;
+            sec.classList.remove('section-content', 'hidden');
+            sec.classList.add('hub-pane');
+            if (i !== 0) sec.classList.add('hidden');
+            panes.appendChild(sec);
+        });
+        _hubAtivos[hub] = HUBS[hub][0].id;
+    });
+}
+function hubTrocar(hub, id) {
+    var panes = document.getElementById(hub + '-panes');
+    if (!panes) return;
+    Array.prototype.forEach.call(panes.children, function(p) { p.classList.add('hidden'); });
+    var alvo = document.getElementById(id);
+    if (alvo) alvo.classList.remove('hidden');
+    Array.prototype.forEach.call(document.querySelectorAll('#' + hub + '-tabs .hub-tab'), function(b) {
+        b.classList.toggle('ativa', b.dataset.id === id);
+    });
+    _hubAtivos[hub] = id;
+    var tab = (HUBS[hub] || []).filter(function(t) { return t.id === id; })[0];
+    if (tab && typeof tab.load === 'function') tab.load();
+}
+
 function showSection(id) {
+    if (HUBS[id]) {
+        // tela com abas: mostra o hub e carrega a aba ativa
+        document.querySelectorAll('.section-content').forEach(function(s) { s.classList.add('hidden'); });
+        var hub = document.getElementById(id);
+        if (hub) hub.classList.remove('hidden');
+        document.querySelectorAll('.nav-btn').forEach(function(b) { b.classList.remove('active'); if (b.dataset.section === id) b.classList.add('active'); });
+        expandNavGroupOf(document.querySelector('.nav-btn.active'));
+        var titulos = { servicos: ['Serviços', 'Manutenções, ordens, trocas e software'],
+                        cadastros: ['Cadastros', 'Setores, usuários e relatórios'],
+                        sistema: ['Sistema', 'Histórico e ferramentas'] };
+        var tt = titulos[id];
+        if (tt) {
+            var e1 = document.getElementById('page-title'), e2 = document.getElementById('page-subtitle');
+            if (e1) e1.textContent = tt[0]; if (e2) e2.textContent = tt[1];
+        }
+        hubTrocar(id, _hubAtivos[id] || HUBS[id][0].id);
+        return;
+    }
     _currentSection = id;
     try { localStorage.setItem('currentSection', id); } catch (e) {}
     document.querySelectorAll('.section-content').forEach(function(s) { s.classList.add('hidden'); });
@@ -5417,4 +5487,9 @@ document.addEventListener('DOMContentLoaded', async function() {
         var sec = document.getElementById('alertas');
         if (sec && !sec.classList.contains('hidden')) carregarAlertas(true);
     }, 15000);
-    checkAuth(); initFilters(); try { await _dataReady; } catch(e) {} initLogDateFilters(); try { if (!localStorage.getItem('notifSeen')) localStorage.setItem('notifSeen', String(Date.now())); } catch(e) {} updateSidebarBadges(); applyAppBg(); updateNotifBadge(); document.addEventListener('click', hideHdrDropdowns); var lo = document.getElementById('lightbox-overlay'); if (lo) lo.addEventListener('click', function(e) { if (e.target === e.currentTarget || e.target.classList.contains('lightbox-close')) closeLightbox(); }); var saved = 'painel'; try { saved = localStorage.getItem('currentSection') || 'painel'; } catch (e) {} showSection(saved); });
+    try { montarHubs(); } catch (e) { console.warn('[hubs] ' + e.message); }
+    checkAuth(); initFilters(); try { await _dataReady; } catch(e) {} initLogDateFilters(); try { if (!localStorage.getItem('notifSeen')) localStorage.setItem('notifSeen', String(Date.now())); } catch(e) {} updateSidebarBadges(); applyAppBg(); updateNotifBadge(); document.addEventListener('click', hideHdrDropdowns); var lo = document.getElementById('lightbox-overlay'); if (lo) lo.addEventListener('click', function(e) { if (e.target === e.currentTarget || e.target.classList.contains('lightbox-close')) closeLightbox(); }); var saved = 'painel'; try { saved = localStorage.getItem('currentSection') || 'painel'; } catch (e) {}
+    var paraHub = { manutencoes:'servicos', 'ordens-servico':'servicos', trocas:'servicos', 'software-licencas':'servicos',
+                    departamentos:'cadastros', usuarios:'cadastros', relatorios:'cadastros', logs:'sistema', admin:'sistema' };
+    if (paraHub[saved]) { _hubAtivos[paraHub[saved]] = saved; saved = paraHub[saved]; }
+    showSection(saved); });

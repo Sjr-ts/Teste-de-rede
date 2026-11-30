@@ -13,7 +13,7 @@
     <script src="vendor/chart.umd.min.js"></script>
 
     <link rel="stylesheet" href="vendor/css/all.min.css">
-    <link rel="stylesheet" href="css/style.css?v=20261130-modulo-alertas">
+    <link rel="stylesheet" href="css/style.css?v=20261130-menu8-abas">
     <style>
         .print-header, .print-footer { display: none; }
     </style>
@@ -61,38 +61,20 @@
                 </div>
             </div>
 
-            <!-- Tudo o que nao e uso diario, em um unico lugar -->
+            <!-- 3 telas com abas internas: substituem 9 itens do menu -->
             <div class="nav-group collapsed" id="navg-gestao">
                 <button type="button" class="nav-group-toggle" onclick="toggleNavGroup(this)" aria-expanded="false">
-                    <span class="nav-group-label"><i class="fas fa-layer-group nav-icon"></i><span>Outros</span></span><i class="fas fa-chevron-down nav-chevron"></i>
+                    <span class="nav-group-label"><i class="fas fa-layer-group nav-icon"></i><span>Gestão</span></span><i class="fas fa-chevron-down nav-chevron"></i>
                 </button>
                 <div class="nav-group-items">
-                    <button onclick="showSection('manutencoes')" class="nav-btn" data-section="manutencoes">
-                        <i class="fas fa-screwdriver-wrench nav-icon"></i><span>Manutenções</span>
+                    <button onclick="showSection('servicos')" class="nav-btn" data-section="servicos">
+                        <i class="fas fa-wrench nav-icon"></i><span>Serviços</span>
                     </button>
-                    <button onclick="showSection('ordens-servico')" class="nav-btn" data-section="ordens-servico">
-                        <i class="fas fa-clipboard-list nav-icon"></i><span>Ordens</span>
+                    <button onclick="showSection('cadastros')" class="nav-btn" data-section="cadastros">
+                        <i class="fas fa-sitemap nav-icon"></i><span>Cadastros</span>
                     </button>
-                    <button onclick="showSection('trocas')" class="nav-btn" data-section="trocas">
-                        <i class="fas fa-exchange-alt nav-icon"></i><span>Trocas</span>
-                    </button>
-                    <button onclick="showSection('software-licencas')" class="nav-btn" data-section="software-licencas">
-                        <i class="fas fa-key nav-icon"></i><span>Software</span>
-                    </button>
-                    <button onclick="showSection('departamentos')" class="nav-btn" data-section="departamentos">
-                        <i class="fas fa-sitemap nav-icon"></i><span>Setores</span>
-                    </button>
-                    <button onclick="showSection('usuarios')" class="nav-btn" data-section="usuarios">
-                        <i class="fas fa-users nav-icon"></i><span>Usuários</span>
-                    </button>
-                    <button onclick="showSection('relatorios')" class="nav-btn" data-section="relatorios">
-                        <i class="fas fa-chart-bar nav-icon"></i><span>Relatórios</span>
-                    </button>
-                    <button onclick="showSection('logs')" class="nav-btn" data-section="logs">
-                        <i class="fas fa-history nav-icon"></i><span>Histórico</span>
-                    </button>
-                    <button onclick="showSection('admin')" class="nav-btn" data-section="admin">
-                        <i class="fas fa-cogs nav-icon"></i><span>Ferramentas</span>
+                    <button onclick="showSection('sistema')" class="nav-btn" data-section="sistema">
+                        <i class="fas fa-sliders-h nav-icon"></i><span>Sistema</span>
                     </button>
                 </div>
             </div>
@@ -381,6 +363,20 @@
                     </table>
                 </div>
             </div>
+        </section>
+
+        <!-- ==================== TELAS COM ABAS (juntam 9 secoes) ==================== -->
+        <section id="servicos" class="section-content hidden">
+            <div class="hub-tabs" id="servicos-tabs"></div>
+            <div id="servicos-panes" class="hub-panes"></div>
+        </section>
+        <section id="cadastros" class="section-content hidden">
+            <div class="hub-tabs" id="cadastros-tabs"></div>
+            <div id="cadastros-panes" class="hub-panes"></div>
+        </section>
+        <section id="sistema" class="section-content hidden">
+            <div class="hub-tabs" id="sistema-tabs"></div>
+            <div id="sistema-panes" class="hub-panes"></div>
         </section>
 
         <!-- ==================== HISTORICO ==================== -->
@@ -915,7 +911,7 @@
 
     <script src="vendor/jspdf.umd.min.js"></script>
     <script src="vendor/jspdf.plugin.autotable.min.js"></script>
-<script src="js/app.js?v=20261130-modulo-alertas"></script>
-<script src="js/monitor.js?v=20261130-modulo-alertas"></script>
+<script src="js/app.js?v=20261130-menu8-abas"></script>
+<script src="js/monitor.js?v=20261130-menu8-abas"></script>
 </body>
 </html>
