@@ -177,14 +177,27 @@ function obterAlvos() {
         if (!merged.has(alvo.ip)) merged.set(alvo.ip, alvo);
     }
 
-    // O PC local entra no monitoramento SOMENTE enquanto o agente Zabbix estiver
-    // instalado. Ao desinstalar (bat limpo) a linha some; ao rodar o instalador
-    // ela volta sozinha. Vale para qualquer PC: presenca do agente = linha viva.
+    // Troca de IP: SUBSTITUI o registro antigo deste PC em vez de criar uma
+    // segunda linha. Antes ficavam dois TERM-NOT-TI (um com IP velho, sem
+    // metricas — parecia um host falso).
     try {
         if (agenteLocalInstalado()) {
+            const ipLocal = obterIpLocalReal();
+            const nomeLocal = String(os.hostname() || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (ipLocal) {
+                for (const [chave, alvo] of Array.from(merged.entries())) {
+                    if (chave === ipLocal || ehHostLocal(alvo.ip)) continue;
+                    const n = String(alvo.nome || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    const ehEstePC = (n && n === nomeLocal) || alvo._origem === 'INSTALADOR_AGENTE';
+                    if (!ehEstePC) continue;
+                    merged.delete(chave);
+                    merged.set(ipLocal, Object.assign({}, alvo, { ip: ipLocal, ipAddress: ipLocal }));
+                    if (alvo.id != null && alvo.id !== 'local') salvarIpNoCadastro(alvo.id, ipLocal);
+                    break;
+                }
+            }
             const jaTemLocal = Array.from(merged.values()).some(a => ehHostLocal(a.ip));
             if (!jaTemLocal) {
-                const ipLocal = obterIpLocalReal();
                 if (ipLocal && !merged.has(ipLocal)) {
                     merged.set(ipLocal, {
                         id: 'local',
@@ -201,6 +214,23 @@ function obterAlvos() {
     } catch (e) {}
 
     return Array.from(merged.values()).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+}
+
+/** Persiste a substituicao de IP do PC local no cadastro (escrita atomica). */
+function salvarIpNoCadastro(id, ip) {
+    try {
+        const arquivo = path.join(__dirname, '..', 'data.json');
+        let raw = fs.readFileSync(arquivo, 'utf8');
+        if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);
+        const db = JSON.parse(raw);
+        const comp = (db.computadores || []).find(c => String(c.id) === String(id));
+        if (!comp || String(comp.ipAddress || '').trim() === ip) return;
+        comp.ipAddress = ip;
+        db._rev = (db._rev || 0) + 1;
+        const tmp = arquivo + '.tmp-' + process.pid + '-' + Math.random().toString(16).slice(2);
+        fs.writeFileSync(tmp, JSON.stringify(db, null, 2), 'utf8');
+        fs.renameSync(tmp, arquivo);
+    } catch (e) {}
 }
 
 /** Agente Zabbix 2 instalado nesta maquina? (exe + conf + servico). */
