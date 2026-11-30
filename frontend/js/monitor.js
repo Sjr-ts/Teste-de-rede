@@ -1160,6 +1160,49 @@ if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') 
 // ==================== CARREGAMENTO ====================
 let _monFonteMock = false; // usa painel real (meu PC + 1 mock)
 
+// PREVIA VISUAL (opt-in por URL): ?mock=100. Nada e gravado nem enviado;
+// serve apenas para validar o layout com muitos equipamentos.
+function monModoPreview() {
+    try {
+        if (typeof location === 'undefined' || !location.search) return 0;
+        const n = Number(new URLSearchParams(location.search).get('mock'));
+        return Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 500) : 0;
+    } catch (e) { return 0; }
+}
+function monLinhasPreview(qtd) {
+    const linhas = [];
+    for (let i = 1; i <= qtd; i++) {
+        const ruim = (i % 7 === 0), semDados = (i % 11 === 0);
+        linhas.push({
+            id: 'previa-' + i,
+            nome: 'TERM-NOT-TI-' + String(i).padStart(3, '0'),
+            ip: '192.168.0.' + (100 + i),
+            setor: ['TI', 'CD - COROADO', 'COMPRAS', 'RH'][i % 4],
+            estado: semDados ? 'SEM_DADOS' : (ruim ? 'SEM_RESPOSTA' : 'ACESSIVEL'),
+            latenciaMediaMs: 1 + (i % 9),
+            falhasConsecutivas: ruim ? 3 : 0,
+            cpu: (10 + (i % 60)) + '%', gpu: (5 + (i % 50)) + '%',
+            ram: (70 + (i % 20)) + '% (9.0/11.73 GB)', disco: 'C: ' + (60 + (i % 30)) + '%',
+            local: false, ultimoHorario: new Date().toISOString(), alertasAtivos: 0,
+            fonte: 'PREVIA_VISUAL'
+        });
+    }
+    return linhas;
+}
+function monAvisoPreview(qtd) {
+    let el = document.getElementById('mon-preview-aviso');
+    if (!qtd) { if (el) el.remove(); return; }
+    if (!el) {
+        const topo = document.getElementById('mon-topo');
+        if (!topo || !topo.parentNode) return;
+        el = document.createElement('div');
+        el.id = 'mon-preview-aviso';
+        topo.parentNode.insertBefore(el, topo);
+    }
+    el.innerHTML = '<i class="fas fa-flask"></i> PRÉVIA VISUAL · ' + qtd +
+        ' equipamentos fictícios apenas nesta tela · nada foi salvo · remova <code>?mock=' + qtd + '</code> para voltar ao real';
+}
+
 async function monAtualizar() {
     try {
         // Somente dados reais: painel do coletor, resumo Zabbix e metricas do SO.
@@ -1173,7 +1216,18 @@ async function monAtualizar() {
         _monDirty = false;
         monRenderTopo(sistema, zabbix, painelReal);
 
+        const qtd = monModoPreview();
+        monAvisoPreview(qtd);
         _monDados = painelReal;
+        if (qtd) {
+            _monDados = Object.assign({}, painelReal || {}, {
+                linhas: monLinhasPreview(qtd),
+                resumo: Object.assign({}, (painelReal && painelReal.resumo) || {}, {
+                    totalAlvos: qtd,
+                    acessiveis: monLinhasPreview(qtd).filter(l => l.estado === 'ACESSIVEL').length
+                })
+            });
+        }
         monRenderTudo(_monDados);
     } catch (e) {
         console.error('Erro ao carregar monitoramento:', e);
