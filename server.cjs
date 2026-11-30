@@ -176,7 +176,7 @@ app.get('/api/monitor/stream', (req, res) => {
 // Cache separado para dados e metricas (timestamps independentes) para evitar
 // que a expiracao de um invalide o outro.
 let _zbCache = { dados: null, dadosTs: 0, metricas: null, metricasTs: 0 };
-const ZB_CACHE_MS = 15000; // 15s: reutiliza ultimo dado valido
+const ZB_CACHE_MS = 5000; // 5s: reutiliza ultimo dado valido (painel atualiza rapido)
 
 // Rastreia quando cada IP teve dados frescos do Zabbix (para nao aplicar cache expirado em hosts offline)
 let _zbHostFresh = {}; // { ip: timestamp }

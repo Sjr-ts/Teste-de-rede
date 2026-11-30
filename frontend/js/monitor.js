@@ -112,7 +112,8 @@ function monLimiaresPerda() {
 function monInit() {
     monAtualizar();
     monConectarSSE();
-    // Auto-refresh a cada 30s (fallback caso SSE falhe)
+    // Auto-refresh RAPIDO (5s) enquanto a aba Monitoramento estiver aberta.
+    // Antes era 30s e o valor do Zabbix parecia "travado" entre atualizações.
     if (_monTimer) clearInterval(_monTimer);
     _monTimer = setInterval(function() {
         if (typeof document !== 'undefined' && !document.hidden) {
@@ -121,7 +122,7 @@ function monInit() {
                 monAtualizar();
             }
         }
-    }, 30000);
+    }, 5000);
     // CPU em tempo real: poll a cada 3 segundos (apenas quando secao visivel)
     if (_monCpuTimer) clearInterval(_monCpuTimer);
     _monCpuTimer = setInterval(function() {
@@ -2051,7 +2052,10 @@ function monRenderTabela(p) {
             const texto = String(val).replace(/\s*\(Zabbix\)\s*/g, '').replace(/\s*ZABBIX_DADOS_ANTIGOS\s*/g, '').trim();
             const fonteLabel = fonte === 'ZABBIX_CACHE' ? 'ZABBIX (cache antigo)' : fonte;
             const valorHtml = monBarraHtml(texto) || '<span style="color:var(--cyan);font-weight:600;">' + esc(texto) + '</span>';
-            return valorHtml + '<br><span style="font-size:9px;color:' + corFonte + ';">' + fonteLabel + '</span>';
+            const zbTs = l._zabbixAtualizadoEm;
+            const idadeZb = zbTs ? monIdadeHtml(zbTs) : '';
+            return valorHtml + '<br><span style="font-size:9px;color:' + corFonte + ';">' + fonteLabel + '</span>' +
+                (idadeZb ? '<br>' + idadeZb : '');
         }
         const cpuCell = _cellMetrica(l.cpu, 'Indisp.');
         const gpuCell = _cellMetrica(l.gpu, 'Indisp.');
