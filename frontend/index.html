@@ -68,6 +68,10 @@
                         <i class="fas fa-heartbeat nav-icon"></i><span>Monitoramento</span>
                         <span class="nav-badge" id="nav-monitor-alerts" style="background:var(--red);color:#fff;border-color:rgba(255,255,255,0.25);display:none;">0</span>
                     </button>
+                    <button onclick="showSection('alertas')" class="nav-btn" data-section="alertas">
+                        <i class="fas fa-bell nav-icon"></i><span>Alertas</span>
+                        <span class="nav-badge" id="nav-alertas-total" style="background:var(--red);color:#fff;border-color:rgba(255,255,255,0.25);display:none;">0</span>
+                    </button>
                 </div>
             </div>
 
@@ -332,6 +336,53 @@
                 </table>
             </div>
             <div id="os-pagination" class="pagination" style="justify-content:center;"></div>
+        </section>
+
+        <!-- ==================== ALERTAS ==================== -->
+        <section id="alertas" class="section-content hidden">
+            <div class="kpi-grid" id="alertasKpis" style="margin-bottom:16px;"></div>
+            <div class="toolbar">
+                <div class="search-wrapper">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="alerta-busca" placeholder="Buscar por host, título ou categoria..." class="search-input">
+                </div>
+                <select id="alerta-filtro-estado" class="form-input" style="width:auto;min-width:150px;">
+                    <option value="ABERTO">Abertos</option>
+                    <option value="RESOLVIDO">Resolvidos</option>
+                    <option value="">Todos</option>
+                </select>
+                <select id="alerta-filtro-gravidade" class="form-input" style="width:auto;min-width:150px;">
+                    <option value="">Todas as gravidades</option>
+                    <option value="CRITICA">Crítica</option>
+                    <option value="ALTA">Alta</option>
+                    <option value="MEDIA">Média</option>
+                    <option value="INFO">Informação</option>
+                </select>
+                <div class="toolbar-actions">
+                    <button onclick="alertasResolverVisiveis()" class="btn btn-primary btn-sm" title="Resolver todos os alertas abertos selecionados">
+                        <i class="fas fa-check-double"></i> Resolver selecionados
+                    </button>
+                    <button onclick="carregarAlertas(true)" class="btn btn-ghost btn-sm" title="Atualizar agora">
+                        <i class="fas fa-rotate"></i> Atualizar
+                    </button>
+                </div>
+            </div>
+            <div class="glass-panel">
+                <div class="glass-panel-header">
+                    <h3><i class="fas fa-bell"></i> Central de Alertas</h3>
+                    <span id="alertas-contador" style="font-size:11px;color:var(--text-muted);">-</span>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table class="data-table" id="alertasTable">
+                        <thead><tr>
+                            <th style="width:34px;"><input type="checkbox" id="alerta-sel-todos" onchange="alertasSelecionarTodos(this.checked)"></th>
+                            <th>Gravidade</th><th> Host / Origem</th><th>Título</th><th>Categoria</th><th>Ocorrências</th><th>Aberto em</th><th>Estado</th>
+                        </tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <div id="alertas-paginacao" class="mon-paginacao"></div>
+            </div>
         </section>
 
         <!-- ==================== SETORES ==================== -->

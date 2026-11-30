@@ -450,6 +450,7 @@ app.post('/api/data', (req, res) => {
             ramais: Array.isArray(body.ramais) ? body.ramais : (current.ramais || []),
             trocas: Array.isArray(body.trocas) ? body.trocas : (current.trocas || []),
             logs: Array.isArray(body.logs) ? body.logs : (current.logs || []),
+            alertas: Array.isArray(body.alertas) ? body.alertas : (current.alertas || []),
             _rev: (current._rev || 0) + 1
         };
         gravarJsonAtomico(DATA_FILE, newData);
@@ -511,6 +512,103 @@ app.post('/api/computadores/auto-registro', (req, res) => {
         db._rev = (db._rev || 0) + 1;
         gravarJsonAtomico(DATA_FILE, db);
         res.json({ ok: true, criado, atualizados: atualizados.length, rev: db._rev, computador: comp });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Eventos reportados pelo agente Zabbix (instalacao, boot, rede, IP, servico).
+// Tudo fica registrado em data.json (logs + alertas) para o modulo Alertas.
+const EVENTOS_AGENTE = {
+    INSTALACAO:      { categoria: 'AGENTE', gravidade: 'INFO',   titulo: 'Agente instalado' },
+    BOOT:            { categoria: 'AGENTE', gravidade: 'INFO',   titulo: 'Computador ligado / agente iniciado' },
+    REDE_CONECTADA:  { categoria: 'REDE',   gravidade: 'INFO',   titulo: 'Rede reconectada' },
+    REDE_DESCONECTADA:{ categoria: 'REDE',  gravidade: 'MEDIA',  titulo: 'Rede desconectada' },
+    TROCA_IP:        { categoria: 'REDE',   gravidade: 'MEDIA',  titulo: 'Endereco IP alterado' },
+    AGENTE_PARADO:   { categoria: 'AGENTE', gravidade: 'ALTA',   titulo: 'Servico do agente parado' },
+    AGENTE_RECUPERADO:{ categoria: 'AGENTE',gravidade: 'INFO',   titulo: 'Servico do agente recuperado' }
+};
+app.post('/api/agente/evento', (req, res) => {
+    try {
+        const b = req.body || {};
+        const tipo = String(b.tipo || '').toUpperCase();
+        const def = EVENTOS_AGENTE[tipo];
+        if (!def) return res.status(400).json({ error: 'Tipo de evento desconhecido: ' + tipo });
+        const nome = String(b.nomePc || '').trim() || req.usuario.username;
+        const ip = String(b.ipAddress || '').trim();
+        const db = lerJsonSeguro(DATA_FILE, { computadores: [] });
+        if (!Array.isArray(db.logs)) db.logs = [];
+        if (!Array.isArray(db.alertas)) db.alertas = [];
+        const agora = new Date().toISOString();
+        const chave = tipo + ':' + nome;
+        db.logs.unshift({
+            id: db.logs.reduce((m, l) => Math.max(m, Number(l.id) || 0), 0) + 1,
+            usuario: 'AGENTE', acao: tipo, entidade: 'AGENTE',
+            entidadeId: (db.computadores || []).find(c => c.nomePc === nome)?.id || null,
+            descricao: def.titulo + ' — ' + nome + (ip ? ' (' + ip + ')' : '') + (b.detalhes ? ' · ' + String(b.detalhes).slice(0, 200) : ''),
+            dataAtividade: agora, ipAddress: ip
+        });
+        // Eventos informativos nao poluem a lista de alertas; os demais abrem
+        // um alerta e resolvem automaticamente o evento inverso correspondente.
+        const resolveCom = { REDE_CONECTADA: 'REDE_DESCONECTADA', AGENTE_RECUPERADO: 'AGENTE_PARADO' }[tipo];
+        if (resolveCom) {
+            for (const a of db.alertas) {
+                if (a.estado === 'ABERTO' && a.chave === (resolveCom + ':' + nome)) {
+                    a.estado = 'RESOLVIDO';
+                    a.resolvidoEm = agora;
+                    (a.historico || (a.historico = [])).push({ quando: agora, evento: 'RESOLVIDO', detalhe: def.titulo });
+                }
+            }
+        }
+        if (def.gravidade !== 'INFO') {
+            const jaAberto = db.alertas.some(a => a.chave === chave && a.estado === 'ABERTO');
+            if (!jaAberto) {
+                db.alertas.unshift({
+                    id: Date.now() + Math.floor(Math.random() * 1000),
+                    chave, categoria: def.categoria, gravidade: def.gravidade,
+                    host: nome, titulo: def.titulo,
+                    evidencias: [nome + (ip ? ' (' + ip + ')' : ''), b.detalhes ? String(b.detalhes).slice(0, 200) : 'Reportado pelo agente Zabbix'],
+                    confianca: 'CONFIRMADO', recomendacao: 'Verificar conectividade e o servico Zabbix Agent 2 no computador.',
+                    estado: 'ABERTO', ocorrencias: 1, criadoEm: agora, ultimaOcorrencia: agora,
+                    historico: [{ quando: agora, evento: 'ABERTO', detalhe: def.titulo }], origem: 'AGENTE'
+                });
+            }
+        }
+        db._rev = (db._rev || 0) + 1;
+        gravarJsonAtomico(DATA_FILE, db);
+        res.json({ ok: true, tipo, rev: db._rev });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/alertas', (req, res) => {
+    try {
+        const db = lerJsonSeguro(DATA_FILE, {});
+        const lista = Array.isArray(db.alertas) ? db.alertas : [];
+        const estado = req.query.estado || '';
+        const filtradas = estado ? lista.filter(a => a.estado === estado) : lista;
+        const total = filtradas.length;
+        const pagina = Math.max(0, parseInt(req.query.page) || 0);
+        const size = Math.min(200, Math.max(1, parseInt(req.query.size) || 25));
+        res.json({ content: filtradas.slice(pagina * size, pagina * size + size), total, page: pagina, size,
+                   abertos: lista.filter(a => a.estado === 'ABERTO').length });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/alertas/resolver', (req, res) => {
+    try {
+        const db = lerJsonSeguro(DATA_FILE, {});
+        const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(String) : [];
+        if (!ids.length) return res.status(400).json({ error: 'Nenhum alerta selecionado' });
+        const agora = new Date().toISOString();
+        let n = 0;
+        for (const a of (db.alertas || [])) {
+            if (ids.includes(String(a.id)) && a.estado === 'ABERTO') {
+                a.estado = 'RESOLVIDO'; a.resolvidoEm = agora;
+                (a.historico || (a.historico = [])).push({ quando: agora, evento: 'RESOLVIDO', detalhe: 'Resolvido pelo suporte (' + req.usuario.username + ')' });
+                n++;
+            }
+        }
+        db._rev = (db._rev || 0) + 1;
+        gravarJsonAtomico(DATA_FILE, db);
+        res.json({ ok: true, resolvidos: n, rev: db._rev });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

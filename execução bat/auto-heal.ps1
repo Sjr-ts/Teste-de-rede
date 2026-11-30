@@ -7,6 +7,7 @@
 #    4) Nao tem HostMetadata estatico nem PidFile (quebram o Agent2 Windows)
 #  Log: %TEMP%\zabbix-selfheal.log
 # =============================================================================
+param([string]$Evento = '')
 $ErrorActionPreference = 'Stop'
 $log = Join-Path $env:TEMP 'zabbix-selfheal.log'
 $confDir = 'C:\Program Files\Zabbix Agent 2'
@@ -17,6 +18,20 @@ function Log($msg) {
     $linha = "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $msg"
     try { Add-Content -Path $log -Value $linha -ErrorAction SilentlyContinue } catch {}
     Write-Host $linha
+}
+
+# Registra um evento do agente na aplicação (vira log + alerta quando aplicavel).
+function ReportarEvento([string]$tipo, [string]$ip, [string]$detalhes) {
+    try {
+        $base = 'http://' + $serverIp + ':5903'
+        $sess = $null
+        $cred = @{ username = 'admin'; senha = 'admin123' } | ConvertTo-Json -Compress
+        $null = Invoke-WebRequest -SessionVariable sess -Uri ($base + '/api/auth/login') -Method Post `
+                  -ContentType 'application/json' -Body $cred -TimeoutSec 10
+        $corpo = @{ tipo = $tipo; nomePc = $env:COMPUTERNAME; ipAddress = $ip; detalhes = $detalhes } | ConvertTo-Json -Compress
+        $null = Invoke-RestMethod -WebSession $sess -Uri ($base + '/api/agente/evento') -Method Post `
+                  -ContentType 'application/json' -Body $corpo -TimeoutSec 15
+    } catch {}
 }
 
 # Avisa a aplicacao quando o IP da maquina muda (IP adaptativo de verdade).
@@ -107,9 +122,10 @@ Log '=== Self-heal iniciado ==='
 # 1) servico rodando?
 try { $svc = Get-Service -Name $serviceName -ErrorAction Stop }
 catch { Log 'ERRO: servico Zabbix Agent 2 nao existe. Execute instalar-tudo.bat.'; exit 1 }
+$servicoReiniciado = $false
 if ($svc.Status -ne 'Running') {
     Log "Servico parado ($($svc.Status)). Reiniciando..."
-    try { Restart-Service -Name $serviceName -Force -ErrorAction Stop; Log 'OK: servico reiniciado.' }
+    try { Restart-Service -Name $serviceName -Force -ErrorAction Stop; $servicoReiniciado = $true; Log 'OK: servico reiniciado.' }
     catch { Log "ERRO ao reiniciar: $($_.Exception.Message)"; exit 1 }
 } else { Log 'OK: servico ja esta rodando.' }
 
@@ -166,7 +182,19 @@ if ($mudou) {
     try { Restart-Service -Name $serviceName -Force -ErrorAction SilentlyContinue } catch {}
     Start-Sleep -Seconds 3
 }
-if ($ipMudou) { EnviarIpParaAplicacao $ipReal $serverIp }
+if ($ipMudou) {
+    $ipAntigo = ''
+    $mA = [regex]::Match((Get-Content $conf -Raw), '(?m)^HostMetadata=inventario-ti (\S+)')
+    if ($mA.Success) { $ipAntigo = $mA.Groups[1].Value }
+    EnviarIpParaAplicacao $ipReal $serverIp
+    ReportarEvento 'TROCA_IP' $ipReal ("IP anterior: " + $(if ($ipAntigo) { $ipAntigo } else { 'desconhecido' }))
+}
+if ($servicoReiniciado) { ReportarEvento 'AGENTE_RECUPERADO' $ipReal 'Servico reiniciado pelo auto-heal.' }
+if ($Evento -eq 'BOOT') { ReportarEvento 'BOOT' $ipReal 'Computador ligado / auto-heal de inicializacao.' }
+if ($Evento -eq 'REDE') {
+    $conectado = Test-ZbxServer $serverIp
+    ReportarEvento $(if ($conectado) { 'REDE_CONECTADA' } else { 'REDE_DESCONECTADA' }) $ipReal ('Servidor Zabbix: ' + $serverIp)
+}
 
 $metaFinal = [regex]::Match((Get-Content $conf -Raw), '(?m)^HostMetadata=(.*)$')
 if ($metaFinal.Success) { Log ('Metadata efetivo: ' + $metaFinal.Groups[1].Value.Trim() + ' (servidor: ' + $serverIp + ')') }

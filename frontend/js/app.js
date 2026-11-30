@@ -1460,6 +1460,7 @@ function showSection(id) {
         'ramais': ['Ramais', 'Gerenciamento de ramais'],
         'manutencoes': ['Manutencoes', 'Controle de manutencoes'],
         'ordens-servico': ['Ordens de Servico', 'Gestao de OS'],
+        'alertas': ['Alertas', 'Central de alertas do sistema e dos agentes'],
         'trocas': ['Troca de Equipamento', 'Historico de trocas e movimentacoes'],
         'departamentos': ['Setores', 'Gestão de setores'],
         'software-licencas': ['Software/Licencas', 'Gestao de software e licencas'],
@@ -1479,6 +1480,7 @@ function showSection(id) {
         case 'ramais': loadRamais(0); break;
         case 'manutencoes': loadManutencoes(0); break;
         case 'ordens-servico': loadOrdensServico(0); break;
+        case 'alertas': carregarAlertas(true); break;
         case 'trocas': loadTrocas(); break;
         case 'departamentos': loadDepartamentos(); break;
         case 'software-licencas': loadSoftwareLicencas(0); break;
@@ -5267,6 +5269,129 @@ document.addEventListener('keydown', function(e) {
 });
 
 // INIT
+// ==================== MODULO DE ALERTAS ====================
+var _alertasDados = { content: [], total: 0, abertos: 0 };
+var _alertasPagina = 0;
+var _alertasPorPagina = 25;
+var _alertasSelecionados = {};
+var _alertaBusca = '';
+var _alertaGravidade = '';
+
+function alertaGravidadeHtml(g) {
+    var map = { CRITICA: 'cancelada', ALTA: 'cancelada', MEDIA: 'pendente', INFO: 'inativo' };
+    return '<span class="badge badge-' + (map[g] || 'inativo') + '">' + (g || 'INFO') + '</span>';
+}
+function alertasFiltrar() {
+    var lista = (_alertasDados.content || []).slice();
+    var busca = _alertaBusca.toLowerCase();
+    lista = lista.filter(function(a) {
+        var okB = !busca || [a.titulo, a.host, a.categoria, (a.evidencias || []).join(' ')].join(' ').toLowerCase().indexOf(busca) >= 0;
+        var okG = !_alertaGravidade || a.gravidade === _alertaGravidade;
+        return okB && okG;
+    });
+    return lista;
+}
+function renderAlertasKpis() {
+    var el = document.getElementById('alertasKpis'); if (!el) return;
+    var todos = _alertasDados.todos || { abertos: 0, criticos: 0, medios: 0, hoje: 0, resolvidos: 0 };
+    var cards = [
+        { ic: 'fa-bell', cor: 'red', v: todos.abertos, l: 'Alertas abertos', s: 'Requerem atenção' },
+        { ic: 'fa-triangle-exclamation', cor: 'orange', v: todos.criticos, l: 'Críticos / altos', s: 'Prioridade máxima' },
+        { ic: 'fa-clock', cor: 'yellow', v: todos.hoje, l: 'Abertos hoje', s: 'Últimas 24 horas' },
+        { ic: 'fa-circle-check', cor: 'green', v: todos.resolvidos, l: 'Resolvidos', s: 'Histórico de tratamento' }
+    ];
+    el.innerHTML = cards.map(function(c) {
+        return '<div class="kpi-card"><div class="kpi-top"><i class="fas ' + c.ic + ' kpi-ic kpi-ic-' + c.cor + '"></i>' +
+            '<span class="kpi-name">' + c.l + '</span></div>' +
+            '<div class="kpi-num" style="color:var(--' + c.cor + ')">' + c.v + '</div>' +
+            '<div class="kpi-sub">' + c.s + '</div></div>';
+    }).join('');
+}
+function renderAlertasTabela() {
+    var tbody = document.querySelector('#alertasTable tbody'); if (!tbody) return;
+    var lista = alertasFiltrar();
+    var total = lista.length;
+    var paginas = Math.max(1, Math.ceil(total / _alertasPorPagina));
+    if (_alertasPagina >= paginas) _alertasPagina = paginas - 1;
+    var inicio = _alertasPagina * _alertasPorPagina;
+    var visiveis = lista.slice(inicio, inicio + _alertasPorPagina);
+    var cont = document.getElementById('alertas-contador');
+    if (cont) cont.textContent = 'Exibindo ' + (total ? inicio + 1 : 0) + '–' + (inicio + visiveis.length) + ' de ' + total;
+    if (!visiveis.length) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-muted);">' +
+            '<i class="fas fa-circle-check" style="font-size:28px;display:block;margin-bottom:10px;color:var(--green);opacity:.6;"></i>' +
+            'Nenhum alerta neste filtro.</td></tr>';
+    } else {
+        tbody.innerHTML = visiveis.map(function(a) {
+            var aberto = a.estado === 'ABERTO';
+            return '<tr>' +
+                '<td>' + (aberto ? '<input type="checkbox" class="alerta-sel" data-id="' + a.id + '"' + (_alertasSelecionados[a.id] ? ' checked' : '') + '>' : '') + '</td>' +
+                '<td>' + alertaGravidadeHtml(a.gravidade) + '</td>' +
+                '<td><b style="color:var(--text-primary);">' + esc(a.host || '—') + '</b><br><span style="font-size:10px;color:var(--text-muted);">' + esc(a.origem || 'MONITOR') + '</span></td>' +
+                '<td style="max-width:320px;" title="' + esc(a.titulo || '') + '">' + esc(a.titulo || '—') + '</td>' +
+                '<td>' + esc(a.categoria || '—') + '</td>' +
+                '<td>' + (a.ocorrencias || 1) + '</td>' +
+                '<td style="font-size:10px;color:var(--text-muted);">' + (a.criadoEm ? new Date(a.criadoEm).toLocaleString('pt-BR') : '—') + '</td>' +
+                '<td><span class="badge badge-' + (aberto ? 'pendente' : 'ativo') + '">' + (aberto ? 'Aberto' : 'Resolvido') + '</span></td>' +
+                '</tr>';
+        }).join('');
+        Array.prototype.forEach.call(document.querySelectorAll('.alerta-sel'), function(cb) {
+            cb.onchange = function() { _alertasSelecionados[this.dataset.id] = this.checked; };
+        });
+    }
+    var pg = document.getElementById('alertas-paginacao');
+    if (pg) {
+        var botoes = '';
+        for (var i = 0; i < paginas; i++) {
+            botoes += '<button class="mon-page' + (i === _alertasPagina ? ' ativa' : '') + '" onclick="alertasIrPagina(' + i + ')">' + (i + 1) + '</button>';
+        }
+        pg.innerHTML = '<span class="mon-page-info">Página ' + (_alertasPagina + 1) + ' de ' + paginas + '</span>' +
+            '<span class="mon-page-ctl">' + botoes + '</span>' +
+            '<label class="mon-page-size">por página <select onchange="_alertasPorPagina=Number(this.value);_alertasPagina=0;renderAlertasTabela()">' +
+            [10, 25, 50].map(function(n) { return '<option value="' + n + '"' + (n === _alertasPorPagina ? ' selected' : '') + '>' + n + '</option>'; }).join('') +
+            '</select></label>';
+    }
+}
+function alertasIrPagina(n) { _alertasPagina = Number(n) || 0; renderAlertasTabela(); }
+function alertasSelecionarTodos(v) {
+    _alertasSelecionados = {};
+    Array.prototype.forEach.call(document.querySelectorAll('.alerta-sel'), function(cb) { cb.checked = !!v; if (v) _alertasSelecionados[cb.dataset.id] = true; });
+}
+async function alertasResolverVisiveis() {
+    var ids = Object.keys(_alertasSelecionados).filter(function(k) { return _alertasSelecionados[k]; });
+    if (!ids.length) { if (typeof showToast === 'function') showToast('Selecione ao menos um alerta aberto.', 'error'); return; }
+    try {
+        var r = await apiFetch('/api/alertas/resolver', { method: 'POST', body: JSON.stringify({ ids: ids }) });
+        if (typeof showToast === 'function') showToast((r.resolvidos || 0) + ' alerta(s) resolvido(s).', 'success');
+        _alertasSelecionados = {};
+        await carregarAlertas(true);
+    } catch (e) { if (typeof showToast === 'function') showToast('Erro: ' + e.message, 'error'); }
+}
+async function carregarAlertas(forcar) {
+    if (!forcar && document.getElementById('alertas') && document.getElementById('alertas').classList.contains('hidden')) return;
+    try {
+        var eSel = document.getElementById('alerta-filtro-estado');
+        var gSel = document.getElementById('alerta-filtro-gravidade');
+        var q = '/api/alertas?page=0&size=200';
+        if (eSel && eSel.value) q += '&estado=' + encodeURIComponent(eSel.value);
+        var todos = await apiFetch(q);
+        var lista = (todos && todos.content) || [];
+        var agora = Date.now();
+        _alertasDados = {
+            content: lista, total: todos.total || lista.length, abertos: todos.abertos || 0,
+            todos: {
+                abertos: todos.abertos || 0,
+                criticos: lista.filter(function(a) { return a.estado === 'ABERTO' && (a.gravidade === 'CRITICA' || a.gravidade === 'ALTA'); }).length,
+                hoje: lista.filter(function(a) { return a.criadoEm && (agora - new Date(a.criadoEm).getTime()) < 86400000; }).length,
+                resolvidos: lista.filter(function(a) { return a.estado === 'RESOLVIDO'; }).length
+            }
+        };
+        renderAlertasKpis(); renderAlertasTabela();
+        var badge = document.getElementById('nav-alertas-total');
+        if (badge) { badge.textContent = todos.abertos || 0; badge.style.display = (todos.abertos > 0) ? '' : 'none'; }
+    } catch (e) { console.warn('[alertas] ' + e.message); }
+}
+
 function updateSidebarBadges() {
     apiFetch('/api/computadores/estatisticas').then(function(data) {
         var navTotal = document.getElementById('nav-total');
@@ -5278,4 +5403,18 @@ function updateSidebarBadges() {
     }).catch(function() {});
 }
 
-document.addEventListener('DOMContentLoaded', async function() { checkAuth(); initFilters(); try { await _dataReady; } catch(e) {} initLogDateFilters(); try { if (!localStorage.getItem('notifSeen')) localStorage.setItem('notifSeen', String(Date.now())); } catch(e) {} updateSidebarBadges(); applyAppBg(); updateNotifBadge(); document.addEventListener('click', hideHdrDropdowns); var lo = document.getElementById('lightbox-overlay'); if (lo) lo.addEventListener('click', function(e) { if (e.target === e.currentTarget || e.target.classList.contains('lightbox-close')) closeLightbox(); }); var saved = 'painel'; try { saved = localStorage.getItem('currentSection') || 'painel'; } catch (e) {} showSection(saved); });
+document.addEventListener('DOMContentLoaded', async function() {
+    // Filtros do módulo de alertas
+    var ab = document.getElementById('alerta-busca');
+    if (ab) { var tAl = null; ab.addEventListener('input', function() { clearTimeout(tAl); tAl = setTimeout(function() { _alertaBusca = ab.value || ''; _alertasPagina = 0; renderAlertasTabela(); }, 250); }); }
+    var ae = document.getElementById('alerta-filtro-estado');
+    var ag = document.getElementById('alerta-filtro-gravidade');
+    function filtrarEstado() { _alertaGravidade = (ag && ag.value) || ''; _alertasPagina = 0; carregarAlertas(true); }
+    if (ae) ae.addEventListener('change', filtrarEstado);
+    if (ag) ag.addEventListener('change', filtrarEstado);
+    // Atualização em tempo real (15s) quando a tela está aberta
+    setInterval(function() {
+        var sec = document.getElementById('alertas');
+        if (sec && !sec.classList.contains('hidden')) carregarAlertas(true);
+    }, 15000);
+    checkAuth(); initFilters(); try { await _dataReady; } catch(e) {} initLogDateFilters(); try { if (!localStorage.getItem('notifSeen')) localStorage.setItem('notifSeen', String(Date.now())); } catch(e) {} updateSidebarBadges(); applyAppBg(); updateNotifBadge(); document.addEventListener('click', hideHdrDropdowns); var lo = document.getElementById('lightbox-overlay'); if (lo) lo.addEventListener('click', function(e) { if (e.target === e.currentTarget || e.target.classList.contains('lightbox-close')) closeLightbox(); }); var saved = 'painel'; try { saved = localStorage.getItem('currentSection') || 'painel'; } catch (e) {} showSection(saved); });

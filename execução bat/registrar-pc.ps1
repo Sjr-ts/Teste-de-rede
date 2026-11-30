@@ -88,6 +88,13 @@ try {
     if ($r.ok) {
         Log ('OK: ' + $(if ($r.criado) { 'computador CRIADO' } else { 'dados COMPLETADOS' }) +
              ' | id=' + $r.computador.id + ' | campos preenchidos=' + $r.atualizados + ' | rev=' + $r.rev)
+        # Evento INSTALACAO fica registrado na aplicacao (log + alerta informativo)
+        try {
+            $ev = @{ tipo = 'INSTALACAO'; nomePc = $env:COMPUTERNAME; ipAddress = $corpo.ipAddress;
+                     detalhes = 'Agente Zabbix instalado; dados coletados automaticamente.' } | ConvertTo-Json -Compress
+            $null = Invoke-RestMethod -WebSession $sess -Uri ($base + '/api/agente/evento') -Method Post `
+                      -ContentType 'application/json' -Body $ev -TimeoutSec 15
+        } catch {}
         exit 0
     }
     Log ('ERRO na resposta: ' + ($r | ConvertTo-Json -Compress))

@@ -205,11 +205,20 @@ REM Erro do schtasks AGORA e reportado de verdade (antes o :log dizia "criadas"
 REM mesmo quando o schtasks falhava, porque estava dentro de bloco if).
 set "HEAL_PATH=%SCRIPT_DIR%auto-heal.ps1"
 if not exist "%HEAL_PATH%" goto :heal_ausente
-schtasks /create /tn "ZabbixAgent-AutoHeal-Boot" /tr "wscript.exe \"%SCRIPT_DIR%EXECUTAR-AUTO-HEAL.vbs\"" /sc onstart /ru SYSTEM /rl HIGHEST /f > "%TEMP%\zbx-schtasks.log" 2>&1
+schtasks /create /tn "ZabbixAgent-AutoHeal-Boot" /tr "wscript.exe \"%SCRIPT_DIR%EXECUTAR-BOOT.vbs\"" /sc onstart /ru SYSTEM /rl HIGHEST /f > "%TEMP%\zbx-schtasks.log" 2>&1
 if errorlevel 1 goto :heal_erro
 schtasks /create /tn "ZabbixAgent-AutoHeal-5min" /tr "wscript.exe \"%SCRIPT_DIR%EXECUTAR-AUTO-HEAL.vbs\"" /sc minute /mo 5 /ru SYSTEM /rl HIGHEST /f >> "%TEMP%\zbx-schtasks.log" 2>&1
 if errorlevel 1 goto :heal_erro
 call :log "[OK] Auto-heal ativo (boot + a cada 5 min): reinicia agente e corrige IP/config."
+REM Evento de rede: dispara auto-heal quando conecta/desconecta (tudo oculto)
+if not exist "%SCRIPT_DIR%registrar-tarefa-rede.ps1" goto :rede_fim
+powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%SCRIPT_DIR%registrar-tarefa-rede.ps1" >nul 2>&1
+if errorlevel 1 goto :rede_aviso
+call :log "[OK] Tarefa de rede ativa (registra eventos de conexao no painel)."
+goto :rede_fim
+:rede_aviso
+call :log "[AVISO] Tarefa de rede nao registrada - eventos de conexao nao serao capturados."
+:rede_fim
 goto :heal_fim
 
 :heal_erro

@@ -32,6 +32,9 @@ Tudo que é preciso estar na pasta (ela inteira):
 | `instalar-silencioso.vbs` | Janela oculta para a tarefa agendada no boot/logon |
 | `EXECUTAR-AUTO-HEAL.vbs` | Roda o auto-heal sem console (tarefa boot + 5 min) |
 | `EXECUTAR-VIGIA.vbs` | Roda o vigia do servidor sem console (tarefa 1 min) |
+| `EXECUTAR-BOOT.vbs` | Roda o auto-heal no boot e registra o evento BOOT no painel |
+| `EXECUTAR-REDE.vbs` | Roda o auto-heal quando a rede conecta/desconecta e registra o evento |
+| `registrar-tarefa-rede.ps1` | Cria a tarefa por evento do Windows (NetworkProfile 10000/10001) |
 | `INSTALAR-1-CLIQUE.vbs` | **← entry point recomendado: instala oculto, sem piscar** |
 | `instalar-remoto.ps1` | Instala em outro PC da rede (ex.: 192.168.0.108) |
 | `verificar-agente.ps1` | Confirma se o agente de outro PC está conectado |
