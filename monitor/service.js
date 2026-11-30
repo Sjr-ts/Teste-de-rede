@@ -109,7 +109,7 @@ function carregarConfig() {
         cfg = JSON.parse(raw);
     } catch (e) {
         cfg = {
-            coletor: { intervaloSegundos: 60, timeoutMs: 2000, tentativasPorCiclo: 3, concorrenciaMaxima: 10, retencaoMedicoesDias: 30 },
+            coletor: { intervaloSegundos: 2, timeoutMs: 2000, tentativasPorCiclo: 3, concorrenciaMaxima: 10, pausaEntreHostsMs: 0, retencaoMedicoesDias: 30 },
             limites: Object.assign({}, LIMITES_PADRAO),
             zabbix: { habilitado: false },
             servicos: []
