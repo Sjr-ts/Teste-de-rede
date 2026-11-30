@@ -1691,6 +1691,16 @@
   ],
   "logs": [
     {
+      "id": 649,
+      "usuario": "INSTALADOR",
+      "acao": "CRIACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 1,
+      "descricao": "Computador cadastrado automaticamente pelo instalador do agente: TERM-NOT-TI (192.168.0.238)",
+      "dataAtividade": "2026-11-30T12:26:17.167Z",
+      "ipAddress": "192.168.0.238"
+    },
+    {
       "id": 558,
       "usuario": "INSTALADOR",
       "acao": "ALTERACAO",
@@ -7609,7 +7619,17 @@
       "descricao": "Computador removido para recadastro via instalador 1-clique: TERM-NOT-TI",
       "dataAtividade": "2026-11-30T08:21:05.2595048-04:00",
       "ipAddress": ""
+    },
+    {
+      "id": 650,
+      "usuario": "admin",
+      "acao": "EXCLUSAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 1,
+      "descricao": "Computador removido para repetir teste do instalador 1-clique: TERM-NOT-TI",
+      "dataAtividade": "2026-11-30T08:28:45.3586445-04:00",
+      "ipAddress": ""
     }
   ],
-  "_rev": 266
+  "_rev": 269
 }
