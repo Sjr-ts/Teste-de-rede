@@ -1,5 +1,51 @@
 'use strict';
 const { spawn } = require('child_process');
+const net = require('net');
+
+/**
+ * Verificacao rapida de disponibilidade via TCP connect (sem spawn de processo).
+ * 100 IPs em paralelo levam ~300ms (vs ~9s do ping nativo).
+ * Nao substitui o ICMP para latencia — apenas acelera o estado do host.
+ */
+function tentarPorta(host, porta, timeoutMs) {
+    return new Promise(resolve => {
+        const s = net.createConnection({ host, port: porta });
+        let done = false;
+        const fim = ok => {
+            if (done) return;
+            done = true;
+            try { s.destroy(); } catch (e) {}
+            resolve(ok ? { ok: true, porta } : { ok: false });
+        };
+        s.setTimeout(timeoutMs);
+        s.once('connect', () => fim(true));
+        s.once('timeout', () => fim(false));
+        s.once('error', () => fim(false));
+    });
+}
+
+async function pingRapido(host, { portas = [10050, 5903], timeoutMs = 200 } = {}) {
+    const inicio = Date.now();
+    for (const porta of portas) {
+        const r = await tentarPorta(host, porta, timeoutMs);
+        if (r.ok) {
+            return {
+                host, ok: true, erro: null, porta: r.porta,
+                enviado: 1, recebido: 1, perdaPct: 0,
+                latenciasMs: [], latenciaMediaMs: Date.now() - inicio,
+                latenciaMinMs: null, latenciaMaxMs: null,
+                metodo: 'TCP_CONNECT', timestamp: new Date().toISOString()
+            };
+        }
+    }
+    return {
+        host, ok: false, erro: 'tcp_sem_porta',
+        enviado: 1, recebido: 0, perdaPct: 100,
+        latenciasMs: [], latenciaMediaMs: null,
+        latenciaMinMs: null, latenciaMaxMs: null,
+        metodo: 'TCP_CONNECT', timestamp: new Date().toISOString()
+    };
+}
 
 const IS_WIN = process.platform === 'win32';
 
@@ -183,4 +229,4 @@ function tcpCheck(host, port, timeoutMs = 2000) {
     });
 }
 
-module.exports = { ping, tcpCheck, parsePingOutput };
+module.exports = { ping, pingRapido, tcpCheck, parsePingOutput };

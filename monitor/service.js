@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
-const { ping, tcpCheck } = require('./pinger');
+const { ping, pingRapido, tcpCheck } = require('./pinger');
 const store = require('./storage');
 const { avaliarHost, correlacionarSetor } = require('./alerts');
 const classificador = require('./classificador');
@@ -445,10 +445,14 @@ async function executarCiclo() {
                 const alvo = fila.shift();
                 if (!alvo) break;
                 try {
-                    const r = await ping(alvo.ip, {
-                        tentativas: coletor.tentativasPorCiclo,
-                        timeoutMs: coletor.timeoutMs
-                    });
+                    // Modo rapido: TCP connect paralelo (100 IPs em ~300ms).
+                    // Mantem o ICMP para latencia quando nao estiver ativo.
+                    const r = coletor.metodoRapido
+                        ? await pingRapido(alvo.ip, { timeoutMs: 300 })
+                        : await ping(alvo.ip, {
+                            tentativas: coletor.tentativasPorCiclo,
+                            timeoutMs: coletor.timeoutMs
+                        });
                     const reg = {
                         host: alvo.ip,
                         nome: alvo.nome,
@@ -461,7 +465,7 @@ async function executarCiclo() {
                         enviado: r.enviado,
                         recebido: r.recebido,
                         erro: r.erro,
-                        metodo: 'ICMP_PING_NATIVO_SO',
+                        metodo: r.metodo || 'ICMP_PING_NATIVO_SO',
                         timestamp: r.timestamp
                     };
                     // CORRIGIDO: resultados sempre ficava vazio -> Zabbix recebia

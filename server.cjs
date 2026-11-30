@@ -20,6 +20,14 @@ app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'same-origin');
+    // HTML/JS/CSS nunca em cache: alteracoes no painel aparecem na proxima
+    // recarga sem exigir Ctrl+F5 do usuario.
+    if (/^\/(index\.html|acesso-automatico\.html|login\.html|css\/|js\/)?$/.test(req.path) ||
+        /\.(html|js|css)$/.test(req.path)) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+    }
     next();
 });
 // Compressao gzip/deflate — nunca no stream SSE (bufferizaria o push ao vivo)

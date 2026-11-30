@@ -6,7 +6,8 @@
                     "concorrenciaMaxima":  10,
                     "pausaEntreHostsMs":  0,
                     "retencaoMedicoesDias":  30,
-                    "retencaoAggregadosDias":  365
+                    "retencaoAggregadosDias":  365,
+                    "metodoRapido":  true
                 },
     "limites":  {
                     "latenciaMediaMs":  80,
