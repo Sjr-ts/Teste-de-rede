@@ -96,6 +96,12 @@ Esse IP é passado ao MSI como **`SERVER=`** (exigido pelo `LaunchCondition` do 
 - Inicia o serviço `Zabbix Agent 2`.
 - Registra tudo em `%TEMP%\zabbix-install.log` e `instalar.log`.
 
+## Tempo real (5 segundos)
+
+O painel atualiza a cada **5 s**, o cache do servidor é de **5 s** e os itens principais do template `Windows by Zabbix agent active` (CPU, RAM, GPU, uptime e `agent.ping`) foram ajustados para **delay=5s** — tanto no host atual quanto no template, para valer em PCs novos.
+
+> Valor que não muda em 5 s não está travado: é o uso real do PC naquele instante. CPU varia rapidamente; RAM e disco costumam ficar estáveis por mais tempo. Cada célcula mostra a idade do dado (`agora`, `há Ns`) abaixo da fonte.
+
 ## IP adaptativo (o que o usuário não precisa saber)
 
 Quando o IP do PC muda (DHCP), o `auto-heal.ps1` (a cada 5 min) detecta o novo IP, reescreve a linha `HostMetadata=inventario-ti <novo-ip>` e reinicia o agente. Isso faz o agente **re-registrar sozinho no Zabbix**. O servidor Zabbix atualiza a interface do host e o Inventário TI lê esse IP de volta para o cadastro (job a cada 5 min). O monitoramento continua sem perder histórico.
