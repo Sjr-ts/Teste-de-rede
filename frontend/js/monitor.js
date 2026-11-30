@@ -112,8 +112,8 @@ function monLimiaresPerda() {
 function monInit() {
     monAtualizar();
     monConectarSSE();
-    // Auto-refresh RAPIDO (5s) enquanto a aba Monitoramento estiver aberta.
-    // Antes era 30s e o valor do Zabbix parecia "travado" entre atualizações.
+    // Auto-refresh de 1s enquanto a aba Monitoramento estiver aberta.
+    // Os itens do Zabbix foram ajustados para delay=1s; antes era 1 min.
     if (_monTimer) clearInterval(_monTimer);
     _monTimer = setInterval(function() {
         if (typeof document !== 'undefined' && !document.hidden) {
@@ -122,8 +122,8 @@ function monInit() {
                 monAtualizar();
             }
         }
-    }, 5000);
-    // CPU em tempo real: poll a cada 3 segundos (apenas quando secao visivel)
+    }, 1000);
+    // CPU/GPU em tempo real: poll a cada 1 segundo (apenas quando secao visivel)
     if (_monCpuTimer) clearInterval(_monCpuTimer);
     _monCpuTimer = setInterval(function() {
         if (typeof document !== 'undefined' && !document.hidden) {
@@ -132,7 +132,7 @@ function monInit() {
                 monPollCpuTempoReal();
             }
         }
-    }, 3000);
+    }, 1000);
 }
 
 // Busca CPU e GPU em tempo real (endpoints dedicados)
