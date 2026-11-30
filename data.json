@@ -3,7 +3,7 @@
     {
       "id": 1,
       "nomePc": "TERM-NOT-TI",
-      "ipAddress": "192.168.0.238",
+      "ipAddress": "192.168.0.250",
       "status": "ATIVO",
       "dataCadastro": "2026-11-30T12:45:25.424Z",
       "departamento": "TI",
@@ -1708,6 +1708,26 @@
     }
   ],
   "logs": [
+    {
+      "id": 654,
+      "usuario": "INSTALADOR",
+      "acao": "ALTERACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 1,
+      "descricao": "Dados preenchidos automaticamente pelo instalador: TERM-NOT-TI (192.168.0.250)",
+      "dataAtividade": "2026-11-30T13:07:19.395Z",
+      "ipAddress": "192.168.0.250"
+    },
+    {
+      "id": 653,
+      "usuario": "INSTALADOR",
+      "acao": "ALTERACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 1,
+      "descricao": "Dados preenchidos automaticamente pelo instalador: TERM-NOT-TI (10.0.0.200)",
+      "dataAtividade": "2026-11-30T13:03:42.650Z",
+      "ipAddress": "10.0.0.200"
+    },
     {
       "id": 652,
       "usuario": "INSTALADOR",
@@ -7669,5 +7689,5 @@
       "ipAddress": ""
     }
   ],
-  "_rev": 272
+  "_rev": 274
 }

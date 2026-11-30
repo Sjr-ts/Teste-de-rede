@@ -220,17 +220,20 @@ function agenteLocalInstalado() {
 function obterIpLocalReal() {
     const pular = /vEthernet|Hyper-V|VMware|VirtualBox|Loopback|WSL|Bluetooth/i;
     const ehBridge = ip => /^172\.(1[6-9]|2\d|3[01])\./.test(String(ip || ''));
+    const candidatos = [];
     try {
         for (const [nome, addrs] of Object.entries(os.networkInterfaces())) {
             if (pular.test(nome)) continue;
+            const pref = /Wi-Fi|Wireless|WLAN/i.test(nome) ? 1 : 0; // Ethernet primeiro
             for (const a of (Array.isArray(addrs) ? addrs : [])) {
                 const ip = String(a.address || '');
                 if ((a.family === 'IPv4' || a.family === 4) && !a.internal &&
                     /^\d+\.\d+\.\d+\.\d+$/.test(ip) && !ip.startsWith('127.') &&
-                    !ip.startsWith('169.254.') && !ehBridge(ip)) return ip;
+                    !ip.startsWith('169.254.') && !ehBridge(ip)) candidatos.push({ ip, pref });
             }
         }
     } catch (e) {}
+    if (candidatos.length) return candidatos.sort((a, b) => a.pref - b.pref)[0].ip;
     return null;
 }
 

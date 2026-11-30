@@ -16,6 +16,7 @@ function Log($m) {
 
 function Get-IpReal {
     $filtro = 'vEthernet|Hyper-V|VMware|VirtualBox|Loopback|WSL|Bluetooth'
+    $candidatos = @()
     try {
         $rotas = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric, InterfaceMetric
         foreach ($r in $rotas) {
@@ -23,9 +24,12 @@ function Get-IpReal {
                   Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and
                                  $_.PrefixOrigin -ne 'WellKnown' -and $_.InterfaceAlias -notmatch $filtro } |
                   Select-Object -First 1
-            if ($if) { return $if.IPAddress }
+            if (-not $if) { continue }
+            $pref = if ($if.InterfaceAlias -match 'Wi-Fi|Wireless|WLAN') { 1 } else { 0 }
+            $candidatos += [pscustomobject]@{ Ip = $if.IPAddress; Pref = $pref; Metrica = ([int]$r.RouteMetric + [int]$r.InterfaceMetric) }
         }
     } catch {}
+    if ($candidatos.Count) { return ($candidatos | Sort-Object Pref, Metrica | Select-Object -First 1).Ip }
     return $null
 }
 
