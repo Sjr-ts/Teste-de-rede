@@ -16,6 +16,11 @@ let _monRamHist = [];
 let _monFiltroEstado = '';
 let _monFiltroSetor = '';
 let _monBusca = '';
+// Tabela escala para 100+ equipamentos: paginação e densidade controlada.
+let _monPagina = 0;
+let _monPorPagina = 25;
+let _monOrdemColuna = '';
+let _monOrdemDir = 1;
 let _monLocalIp = '127.0.0.1'; // IP de "este PC" — resolvido em /api/monitor/local
 function monLocalIp() { return _monLocalIp; }
 let _monEventSource = null;
@@ -1498,7 +1503,10 @@ function monRenderTopo(sistema, zabbix, painel) {
         item('fa-tv', 'purple', 'GPU', pct(gpu)) +
         item('fa-memory', 'orange', 'RAM', pct(mem)) +
         item('fa-hard-drive', 'yellow', 'Disco', dv ? pct(dv.usoPct) : '—') +
-        item('fa-desktop', 'green', 'PC', s.hostname || '—');
+        // O nome do PC so aparece quando ele e um alvo monitorado de verdade
+        // (agente instalado/cadastrado). Servidor vazio nao finge ter PC.
+        (((painel && painel.linhas) || []).some(l => l.local)
+            ? item('fa-desktop', 'green', 'PC', s.hostname || '—') : '');
 }
 
 function monRenderKPIs(p) {
@@ -1832,7 +1840,7 @@ function monRenderFiltroSetores(p) {
         sel._lastHtml = html;
         sel.innerHTML = html;
     }
-    sel.onchange = function() { _monFiltroSetor = this.value; monRenderTabela(_monDados); };
+    sel.onchange = function() { _monFiltroSetor = this.value; _monPagina = 0; monRenderTabela(_monDados); };
 }
 
 // Assinatura estavel dos dados da tabela (quantiza metricas em inteiros e
@@ -1865,6 +1873,39 @@ function monAtualizarStamp(p) {
 }
 
 // ==================== RENDER: TABELA ====================
+// Paginação compacta: funciona com 2 ou 200 equipamentos sem poluir a tela.
+function monRenderPaginacao(total, inicio, qtdPagina, totalPaginas) {
+    const el = document.getElementById('mon-paginacao');
+    if (!el) return;
+    const fim = inicio + qtdPagina;
+    let botoes = '';
+    const inicioJanela = Math.max(0, Math.min(_monPagina - 2, totalPaginas - 5));
+    for (let i = inicioJanela; i < Math.min(totalPaginas, inicioJanela + 5); i++) {
+        botoes += '<button class="mon-page' + (i === _monPagina ? ' ativa' : '') + '" onclick="monIrPagina(' + i + ')">' + (i + 1) + '</button>';
+    }
+    el.innerHTML =
+        '<span class="mon-page-info">Mostrando <b>' + (total ? inicio + 1 : 0) + '</b>–<b>' + fim + '</b> de <b>' + total + '</b></span>' +
+        '<span class="mon-page-ctl">' +
+            '<button class="mon-page" onclick="monIrPagina(0)" ' + (_monPagina === 0 ? 'disabled' : '') + ' title="Primeira página"><i class="fas fa-angles-left"></i></button>' +
+            '<button class="mon-page" onclick="monIrPagina(' + (_monPagina - 1) + ')" ' + (_monPagina === 0 ? 'disabled' : '') + ' title="Anterior"><i class="fas fa-chevron-left"></i></button>' +
+            botoes +
+            '<button class="mon-page" onclick="monIrPagina(' + (_monPagina + 1) + ')" ' + (_monPagina >= totalPaginas - 1 ? 'disabled' : '') + ' title="Próxima"><i class="fas fa-chevron-right"></i></button>' +
+            '<button class="mon-page" onclick="monIrPagina(' + (totalPaginas - 1) + ')" ' + (_monPagina >= totalPaginas - 1 ? 'disabled' : '') + ' title="Última página"><i class="fas fa-angles-right"></i></button>' +
+        '</span>' +
+        '<label class="mon-page-size">por página <select onchange="monMudarPorPagina(this.value)">' +
+            [10, 25, 50, 100].map(n => '<option value="' + n + '"' + (Number(n) === _monPorPagina ? ' selected' : '') + '>' + n + '</option>').join('') +
+        '</select></label>';
+}
+
+function monIrPagina(n) { _monPagina = Math.max(0, Number(n) || 0); monRenderTabela(_monDados); }
+function monMudarPorPagina(n) { _monPorPagina = Number(n) || 25; _monPagina = 0; monRenderTabela(_monDados); }
+function monOrdenar(col) {
+    if (_monOrdemColuna === col) _monOrdemDir = -_monOrdemDir;
+    else { _monOrdemColuna = col; _monOrdemDir = 1; }
+    _monPagina = 0;
+    monRenderTabela(_monDados);
+}
+
 function monRenderTabela(p) {
     const tbody = document.querySelector('#monTable tbody');
     if (!tbody) return;
@@ -1890,12 +1931,37 @@ function monRenderTabela(p) {
         );
     }
 
+    // Ordenação (clique no cabeçalho)
+    if (_monOrdemColuna) {
+        const col = _monOrdemColuna;
+        linhas = linhas.slice().sort(function(a, b) {
+            let va = a[col], vb = b[col];
+            if (col === 'latencia') { va = a.latenciaMediaMs; vb = b.latenciaMediaMs; }
+            if (va == null) va = ''; if (vb == null) vb = '';
+            if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * _monOrdemDir;
+            return String(va).localeCompare(String(vb), 'pt-BR') * _monOrdemDir;
+        });
+    }
+
+    // Paginação — tabela leve mesmo com 100+ equipamentos
+    const total = linhas.length;
+    // Acima de 30 equipamentos, linhas mais compactas (mais dados visíveis)
+    const tabelaEl = document.getElementById('monTable');
+    if (tabelaEl) tabelaEl.classList.toggle('mon-densa', total > 30);
+    const totalPaginas = Math.max(1, Math.ceil(total / _monPorPagina));
+    if (_monPagina >= totalPaginas) _monPagina = totalPaginas - 1;
+    if (_monPagina < 0) _monPagina = 0;
+    const inicio = _monPagina * _monPorPagina;
+    const visiveis = linhas.slice(inicio, inicio + _monPorPagina);
+    monRenderPaginacao(total, inicio, visiveis.length, totalPaginas);
+
     // ===== Atualizacao diferencial: so recria o DOM quando algo relevante mudou =====
-    const assinatura = _monFiltroEstado + '|' + _monFiltroSetor + '|' + _monBusca + '|' + linhas.map(monLinhaChave).join('||');
+    const assinatura = [_monFiltroEstado, _monFiltroSetor, _monBusca, _monPagina, _monPorPagina,
+        _monOrdemColuna, _monOrdemDir, visiveis.map(monLinhaChave).join('||')].join('|');
     if (tbody._assinatura === assinatura) { monAtualizarStamp(p); return; }
     tbody._assinatura = assinatura;
 
-    tbody.innerHTML = linhas.map(function(l) {
+    tbody.innerHTML = visiveis.map(function(l) {
         const estadoBadge = monEstadoBadge(l.estado);
         const zbx = l.zabbix || {};
         const perda = (zbx.perdaPct != null) ? zbx.perdaPct.toFixed(1) + '% perda' : '';
@@ -2533,12 +2599,12 @@ if (typeof document !== 'undefined' && document.addEventListener) {
             let t = null;
             busca.addEventListener('input', function() {
                 clearTimeout(t);
-                t = setTimeout(function() { _monBusca = busca.value; monRenderTabela(_monDados); }, 300);
+                t = setTimeout(function() { _monBusca = busca.value; _monPagina = 0; monRenderTabela(_monDados); }, 300);
             });
         }
         const filtroEstado = document.getElementById('mon-filtro-estado');
         if (filtroEstado) {
-            filtroEstado.addEventListener('change', function() { _monFiltroEstado = this.value; monRenderTabela(_monDados); });
+            filtroEstado.addEventListener('change', function() { _monFiltroEstado = this.value; _monPagina = 0; monRenderTabela(_monDados); });
         }
     });
 }

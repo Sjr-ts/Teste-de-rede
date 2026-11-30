@@ -46,6 +46,38 @@
     0%, 100% { box-shadow: 0 0 0 0 rgba(0, 230, 118, .55); opacity: 1; }
     55% { box-shadow: 0 0 0 7px rgba(0, 230, 118, 0); opacity: .75; }
 }
+/* Paginação da tabela de equipamentos (escala para 100+) */
+.mon-paginacao {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+    padding: 10px 14px; border-top: 1px solid var(--border);
+}
+.mon-paginacao:empty { display: none; }
+.mon-page-info { font-size: 11px; color: var(--text-secondary); }
+.mon-page-info b { color: var(--text-primary); }
+.mon-page-ctl { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.mon-page {
+    min-width: 28px; height: 28px; padding: 0 7px;
+    border: 1px solid var(--border); border-radius: 7px;
+    background: rgba(255,255,255,.03); color: var(--text-secondary);
+    font-size: 11px; font-weight: 700; cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
+}
+.mon-page:hover:not(:disabled) { background: var(--cyan-bg); color: var(--cyan); border-color: var(--border-hover); }
+.mon-page.ativa { background: var(--cyan); color: #04140f; border-color: var(--cyan); }
+.mon-page:disabled { opacity: .3; cursor: default; }
+.mon-page-size { font-size: 10px; color: var(--text-muted); display: inline-flex; align-items: center; gap: 6px; }
+.mon-page-size select {
+    height: 26px; padding: 2px 6px; font-size: 11px;
+    background: var(--bg-surface); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 6px;
+}
+/* Modo denso: mais linhas na tela sem perder legibilidade */
+#monTable.mon-densa tbody td { padding: 6px 9px !important; font-size: 10px; }
+#monTable.mon-densa tbody td .mon-uso-bar { width: 22px; }
+#monTable thead th[onclick] { cursor: pointer; user-select: none; }
+#monTable thead th[onclick]:hover { color: var(--cyan); }
+
 /* Barras minhas de uso dentro da tabela de equipamentos */
 .mon-uso { display: inline-flex; align-items: center; gap: 7px; }
 .mon-uso-bar {

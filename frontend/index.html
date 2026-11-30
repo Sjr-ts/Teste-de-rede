@@ -813,19 +813,20 @@
                     <table class="data-table" id="monTable">
                         <thead>
                             <tr>
-                                <th>Equipamento</th>
-                                <th>Estado</th>
-                                <th>Latencia</th>
-                                <th>CPU</th>
+                                <th onclick="monOrdenar('nome')" title="Ordenar por nome">Equipamento</th>
+                                <th onclick="monOrdenar('estado')" title="Ordenar por estado">Estado</th>
+                                <th onclick="monOrdenar('latencia')" title="Ordenar por latência">Latencia</th>
+                                <th onclick="monOrdenar('cpu')" title="Ordenar por CPU">CPU</th>
                                 <th>GPU</th>
-                                <th>RAM</th>
-                                <th>Disco</th>
+                                <th onclick="monOrdenar('ram')" title="Ordenar por RAM">RAM</th>
+                                <th onclick="monOrdenar('disco')" title="Ordenar por disco">Disco</th>
                                 <th></th>
                             </tr>
                         </thead>
                         <tbody></tbody>
                     </table>
                 </div>
+                <div id="mon-paginacao" class="mon-paginacao"></div>
             </div>
             <div class="glass-panel" style="margin-top:16px;">
                 <div class="glass-panel-header">
