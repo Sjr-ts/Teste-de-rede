@@ -26,7 +26,10 @@ $porta = 5903
 $portFile = Join-Path $dir 'server-port.txt'
 if (Test-Path -LiteralPath $portFile) {
     $p = (Get-Content -LiteralPath $portFile -TotalCount 1 -ErrorAction SilentlyContinue)
-    if ($p -and "$p".Trim() -match '^\d{2,5}$') { $porta = [int]("$p".Trim()) }
+    if ($p -and "$p".Trim() -match '^\d{1,5}$') {
+        $np = [int]("$p".Trim())
+        if ($np -ge 1 -and $np -le 65535) { $porta = $np }
+    }
 }
 
 # 1) arquivo fixo

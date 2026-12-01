@@ -29,7 +29,10 @@ $portaPainel = 5903
 $pf = Join-Path $scriptDir 'server-port.txt'
 if (Test-Path -LiteralPath $pf) {
     $pv = (Get-Content -LiteralPath $pf -TotalCount 1 -ErrorAction SilentlyContinue)
-    if ($pv -and "$pv".Trim() -match '^\d{2,5}$') { $portaPainel = [int]("$pv".Trim()) }
+    if ($pv -and "$pv".Trim() -match '^\d{1,5}$') {
+        $np = [int]("$pv".Trim())
+        if ($np -ge 1 -and $np -le 65535) { $portaPainel = $np }
+    }
 }
 
 function Log([string]$msg, [string]$level = 'INFO') {
@@ -140,7 +143,7 @@ if (Test-Path -LiteralPath $batLog) {
 
 # ---------------------------------------------------------------- passo 4
 # Reutiliza o MESMO detect-server.ps1 do instalador (scan paralelo de toda a
-# sub-rede na porta 5903). Antes havia uma faixa hardcoded 192.168.0.100-129
+# sub-rede na porta configurada). Antes havia uma faixa hardcoded 192.168.0.100-129
 # duplicada aqui - nao cobria o servidor (ex.: .238) e o painel nao abria.
 Log 'Descobrindo o servidor na rede (detect-server.ps1)...' 'INFO'
 $server = $null

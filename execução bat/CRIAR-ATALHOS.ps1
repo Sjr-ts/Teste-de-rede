@@ -16,7 +16,10 @@ $portaPainel = 5903
 $pf = Join-Path $dir 'server-port.txt'
 if (Test-Path -LiteralPath $pf) {
     $pv = (Get-Content -LiteralPath $pf -TotalCount 1 -ErrorAction SilentlyContinue)
-    if ($pv -and "$pv".Trim() -match '^\d{2,5}$') { $portaPainel = [int]("$pv".Trim()) }
+    if ($pv -and "$pv".Trim() -match '^\d{1,5}$') {
+        $np = [int]("$pv".Trim())
+        if ($np -ge 1 -and $np -le 65535) { $portaPainel = $np }
+    }
 }
 
 # ---- 1) gerador dos abridores (detectam o servidor e abrem o painel) ----

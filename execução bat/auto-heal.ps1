@@ -16,10 +16,14 @@ $serviceName = 'Zabbix Agent 2'
 
 # Porta do painel (padrão 5903; server-port.txt permite 9909 no servidor .94)
 $portaPainel = 5903
-$pf = Join-Path (Split-Path $PSCommandPath -Parent) 'server-port.txt'
+$baseDir = if ($PSScriptRoot) { $PSScriptRoot } elseif ($PSCommandPath) { Split-Path $PSCommandPath -Parent } else { Split-Path $MyInvocation.MyCommand.Path -Parent }
+$pf = Join-Path $baseDir 'server-port.txt'
 if (Test-Path -LiteralPath $pf) {
     $pv = (Get-Content -LiteralPath $pf -TotalCount 1 -ErrorAction SilentlyContinue)
-    if ($pv -and "$pv".Trim() -match '^\d{2,5}$') { $portaPainel = [int]("$pv".Trim()) }
+    if ($pv -and "$pv".Trim() -match '^\d{1,5}$') {
+        $np = [int]("$pv".Trim())
+        if ($np -ge 1 -and $np -le 65535) { $portaPainel = $np }
+    }
 }
 
 function Log($msg) {

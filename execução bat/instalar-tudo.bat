@@ -50,6 +50,8 @@ set "ZBX_SCRIPT_DIR=%SCRIPT_DIR%"
 REM Porta do painel: padrão 5903. server-port.txt permite 9909 (servidor .94).
 set "ZBX_PORT=5903"
 if exist "%SCRIPT_DIR%server-port.txt" for /f "usebackq delims=" %%P in ("%SCRIPT_DIR%server-port.txt") do set "ZBX_PORT=%%P"
+REM remove espacos (inclusive finais) para nao quebrar a URL http://IP:PORTA/...
+set "ZBX_PORT=%ZBX_PORT: =%"
 set "MSI_PATH=%SCRIPT_DIR%zabbix_agent2-7.0.31-windows-amd64-openssl.msi"
 set "MSI_URL=https://cdn.zabbix.com/zabbix/binaries/stable/7.0/7.0.31/zabbix_agent2-7.0.31-windows-amd64-openssl.msi"
 set "VBS_PATH=%SCRIPT_DIR%instalar-silencioso.vbs"
@@ -233,7 +235,7 @@ call :log "[AVISO] auto-heal.ps1 ausente - autocorrecao desativada."
 
 :heal_fim
 
-REM ---- Tarefa agendada: VIGIA do servidor de painel (5903) ----
+REM ---- Tarefa agendada: VIGIA do servidor de painel ----
 REM Se o servidor travar (event loop congelado), o vigia reinicia sozinho
 REM em ate 1 minuto. Detectado e corrigido em 25/11/2026.
 if not exist "%SCRIPT_DIR%..\vigia-servidor.ps1" goto :vigia_ausente

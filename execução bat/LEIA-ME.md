@@ -173,7 +173,7 @@ O resultado deve virar `>>> AGENTE CONECTADO — OK!` e o Zabbix `available: 1`.
 
 | Sistema | Endereço | Usuário | Senha |
 |---------|----------|---------|-------|
-| Inventário TI | `http://<IP>:5903` | `admin` | `admin123` |
+| Inventário TI | `http://<IP>:<PORTA>` (`server-port.txt`, padrão `5903`) | `admin` | `admin123` |
 | Zabbix | `http://<IP>:8081` | `Admin` | `Monitor2026!` |
 
 ## Execução silenciosa

@@ -1,5 +1,5 @@
 # =============================================================================
-# VIGIA DO SERVIDOR - Inventario TI (porta 5903)
+# VIGIA DO SERVIDOR - Inventario TI (porta configuravel)
 #
 # Roda como TAREFA AGENDADA a cada 1 minuto. Se o servidor nao responder em
 # 8 segundos, reinicia sozinho. Assim ate um congelamento de event loop (ou
@@ -14,7 +14,19 @@ if (-not $dir) { $dir = Split-Path -Parent $MyInvocation.MyCommand.Path }
 $lg        = Join-Path $dir 'vigia.log'
 $estadoF   = Join-Path $dir 'vigia-estado.txt'
 $ultimaF   = Join-Path $dir 'vigia-ultima-restart.txt'
+# Porta do painel: server-port.txt na raiz ou na pasta "execução bat" (padrão 5903)
 $porta     = 5903
+$dirInstalador = Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like 'execu*bat' } | Select-Object -First 1 -ExpandProperty FullName
+foreach ($pf in @((Join-Path $dir 'server-port.txt'), $(if ($dirInstalador) { Join-Path $dirInstalador 'server-port.txt' }))) {
+    if (Test-Path -LiteralPath $pf) {
+        $pv = (Get-Content -LiteralPath $pf -TotalCount 1 -ErrorAction SilentlyContinue)
+        if ($pv -and "$pv".Trim() -match '^\d{1,5}$') {
+            $np = [int]("$pv".Trim())
+            if ($np -ge 1 -and $np -le 65535) { $porta = $np; break }
+        }
+    }
+}
 $timeout   = 8
 
 function Log([string]$msg) {
