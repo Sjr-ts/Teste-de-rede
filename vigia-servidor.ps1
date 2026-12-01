@@ -14,17 +14,17 @@ if (-not $dir) { $dir = Split-Path -Parent $MyInvocation.MyCommand.Path }
 $lg        = Join-Path $dir 'vigia.log'
 $estadoF   = Join-Path $dir 'vigia-estado.txt'
 $ultimaF   = Join-Path $dir 'vigia-ultima-restart.txt'
-# Porta do painel: server-port.txt na raiz ou na pasta "execução bat" (padrão 5903)
+# Porta do painel: server-port.txt NA RAIZ do projeto, se existir (padrão 5903).
+# IMPORTANTE: NAO ler a pasta do instalador. O server-port.txt de la (9909) e
+# destino dos AGENTES clientes; usá-lo aqui faria o vigia da maquina servidora
+# (que roda em 5903) achar que o painel caiu e reiniciá-lo em loop.
 $porta     = 5903
-$dirInstalador = Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -like 'execu*bat' } | Select-Object -First 1 -ExpandProperty FullName
-foreach ($pf in @((Join-Path $dir 'server-port.txt'), $(if ($dirInstalador) { Join-Path $dirInstalador 'server-port.txt' }))) {
-    if (Test-Path -LiteralPath $pf) {
-        $pv = (Get-Content -LiteralPath $pf -TotalCount 1 -ErrorAction SilentlyContinue)
-        if ($pv -and "$pv".Trim() -match '^\d{1,5}$') {
-            $np = [int]("$pv".Trim())
-            if ($np -ge 1 -and $np -le 65535) { $porta = $np; break }
-        }
+$pfRaiz    = Join-Path $dir 'server-port.txt'
+if (Test-Path -LiteralPath $pfRaiz) {
+    $pv = (Get-Content -LiteralPath $pfRaiz -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($pv -and "$pv".Trim() -match '^\d{1,5}$') {
+        $np = [int]("$pv".Trim())
+        if ($np -ge 1 -and $np -le 65535) { $porta = $np }
     }
 }
 $timeout   = 8
