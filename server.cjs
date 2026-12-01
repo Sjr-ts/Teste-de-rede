@@ -1,4 +1,5 @@
 const express = require('express');
+const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -1272,6 +1273,50 @@ app.post('/api/zabbix/config', requireAdminApi, (req, res) => {
         monitor.recarregarConfig();
         res.json({ ok: true, nota: 'Configuracao atualizada' });
     } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ---- Proxy Zabbix API (porta 5903) ----
+// Permite que outras maquinas (ex.: servidor .94:9909) consultem o Zabbix
+// deste servidor via porta 5903, que ja e acessivel na LAN. Resolve o caso
+// em que a porta 8081 nao e alcancavel a partir de outra maquina.
+// Rota FORA de /api para nao exigir sessao do app (Zabbix tem auth propria).
+// Usa express.raw() para capturar o body bruto (application/json-rpc nao e
+// parseado pelo express.json() padrao).
+app.post('/zabbix-api', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
+    const body = (Buffer.isBuffer(req.body) ? req.body.toString('utf8') : JSON.stringify(req.body || {}));
+    // Usa o IP LAN (nao 127.0.0.1) porque o wslrelay ocupa 127.0.0.1:8081
+    // e interceptaria a chamada ao Zabbix (Docker publica em 0.0.0.0:8081).
+    const options = {
+        hostname: '192.168.0.238',
+        port: 8081,
+        path: '/api_jsonrpc.php',
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json-rpc',
+            'Content-Length': Buffer.byteLength(body)
+        },
+        timeout: 15000
+    };
+    const proxyReq = http.request(options, (proxyRes) => {
+        let data = '';
+        proxyRes.on('data', (chunk) => { data += chunk; });
+        proxyRes.on('end', () => {
+            try {
+                res.status(proxyRes.statusCode).set('Content-Type', 'application/json-rpc').send(data);
+            } catch (e) {
+                res.status(500).json({ error: 'Erro ao processar resposta do Zabbix' });
+            }
+        });
+    });
+    proxyReq.on('error', (e) => {
+        if (!res.headersSent) res.status(502).json({ error: 'Zabbix local indisponivel: ' + e.message });
+    });
+    proxyReq.on('timeout', () => {
+        proxyReq.destroy();
+        if (!res.headersSent) res.status(504).json({ error: 'Timeout ao contatar Zabbix local' });
+    });
+    proxyReq.write(body);
+    proxyReq.end();
 });
 
 // ---- Armazenamento ----
