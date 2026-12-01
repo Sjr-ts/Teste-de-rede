@@ -375,6 +375,8 @@ async function enriquecerPainelComZabbix(painel) {
                         let algumAplicado = false;
                         if (mz.cpu != null) { linha.cpu = mz.cpu + '% (Zabbix)'; linha._zabbixCpu = mz.cpu; algumAplicado = true; }
                         if (mz.gpu != null) { linha.gpu = mz.gpu + '% (Zabbix)'; linha._zabbixGpu = mz.gpu; algumAplicado = true; }
+                        if (mz.cpuModelo) { linha.cpuModelo = mz.cpuModelo; algumAplicado = true; }
+                        if (mz.gpuModelo) { linha.gpuModelo = mz.gpuModelo; algumAplicado = true; }
                         if (mz.ram && mz.ram.usadoPct != null) { linha.ram = mz.ram.usadoPct + '% (' + (mz.ram.disponivelPct || '?') + '% livre) (Zabbix)'; linha._zabbixRam = mz.ram; algumAplicado = true; }
                         if (mz.disco && mz.disco.length) { linha.disco = mz.disco.map(d => (100 - (d.livrePct || 0)).toFixed(1) + '% usado').join(' | ') + ' (Zabbix)'; linha._zabbixDisco = mz.disco; algumAplicado = true; }
                         if (mz.uptime != null) { const dias = Math.floor(mz.uptime / 86400); const horas = Math.floor((mz.uptime % 86400) / 3600); linha.uptime = dias + 'd ' + horas + 'h (Zabbix)'; linha._zabbixUptime = mz.uptime; algumAplicado = true; }

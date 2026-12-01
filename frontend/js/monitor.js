@@ -2057,8 +2057,8 @@ function monRenderTabela(p) {
             return valorHtml + '<br><span style="font-size:9px;color:' + corFonte + ';">' + fonteLabel + '</span>' +
                 (idadeZb ? '<br>' + idadeZb : '');
         }
-        const cpuCell = _cellMetrica(l.cpu, 'Indisp.');
-        const gpuCell = _cellMetrica(l.gpu, 'Indisp.');
+        const cpuCell = _cellMetrica(l.cpu, l.cpuModelo ? 'CPU: ' + l.cpuModelo : 'Indisp.');
+        const gpuCell = _cellMetrica(l.gpu, l.gpuModelo ? 'GPU: ' + l.gpuModelo : 'Indisp.');
         const ramCell = _cellMetrica(l.ram, 'Indisp.');
         const discoCell = _cellMetrica(l.disco, 'Indisp.');
 

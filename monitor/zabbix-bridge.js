@@ -1527,12 +1527,15 @@ async function dadosCompletosZabbix() {
         });
 
         // Filtra apenas itens relevantes (CPU, RAM, disco, uptime, ICMP, GPU)
-        const keysRelevantes = ['system.cpu.util', 'vm.memory.size', 'vm.memory.util', 'vfs.fs.size', 'vfs.fs.dependent.size', 'system.uptime', 'icmpping', 'icmppingsec', 'icmppingloss', 'agent.ping'];
+        const keysRelevantes = ['system.cpu.util', 'vm.memory.size', 'vm.memory.util', 'vfs.fs.size', 'vfs.fs.dependent.size', 'system.uptime', 'icmpping', 'icmppingsec', 'icmppingloss', 'agent.ping',
+            // Nomes reais de CPU/GPU (itens adicionados ao template)
+            'wmi.get[root/cimv2,"Select Name from Win32_Processor"]',
+            'wmi.get[root/cimv2,"Select Name from Win32_VideoController"]'];
         const itensFiltrados = itens.filter(it => {
             const k = (it.key_ || '').toLowerCase();
             const n = (it.name || '').toLowerCase();
             if (k.includes('gpu') || n.includes('gpu')) return true;  // GPU (perf_counter ou item customizado)
-            return keysRelevantes.some(kr => k.includes(kr));
+            return keysRelevantes.some(kr => k.includes(String(kr).toLowerCase()));
         });
 
         // Agrupa itens por hostid
@@ -1555,6 +1558,8 @@ async function dadosCompletosZabbix() {
                 disco: [],
                 uptime: null,
                 gpu: null,
+                cpuModelo: null,
+                gpuModelo: null,
                 disponivel: null,
                 latenciaMs: null,
                 perdaPct: null
@@ -1589,6 +1594,12 @@ async function dadosCompletosZabbix() {
                 }
                 else if (key.includes('gpu')) {
                     if (!isNaN(numVal)) metricas.gpu = Math.round(numVal * 10) / 10;
+                }
+                else if (key.includes('select name from win32_processor')) {
+                    if (val) metricas.cpuModelo = String(val).trim();
+                }
+                else if (key.includes('select name from win32_videocontroller')) {
+                    if (val) metricas.gpuModelo = String(val).trim();
                 }
                 else if (key === 'icmpping' || key === 'agent.ping') {
                     metricas.disponivel = (val === '1' || val === '1.000000') ? true : (val === '0' || val === '0.000000' ? false : (val === 'agent.ping' ? true : null));
@@ -1626,6 +1637,8 @@ async function dadosCompletosZabbix() {
                 disco: metricas.disco,
                 uptime: metricas.uptime,
                 gpu: metricas.gpu,
+                cpuModelo: metricas.cpuModelo,
+                gpuModelo: metricas.gpuModelo,
                 disponivel: metricas.disponivel,
                 latenciaMs: metricas.latenciaMs,
                 perdaPct: metricas.perdaPct,
