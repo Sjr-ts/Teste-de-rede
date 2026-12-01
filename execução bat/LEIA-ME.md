@@ -27,6 +27,8 @@ Tudo que é preciso estar na pasta (ela inteira):
 | `instalar-tudo.bat` | Instalador do agente (MSI + config + serviço) |
 | `gravar-config.ps1` | Grava `zabbix_agent2.conf` + script `inv-meta.ps1` (IP adaptativo) |
 | `detect-server.ps1` | Detecta o IP do servidor (server-ip.txt → scan PARALELO de toda a sub-rede → 127.0.0.1) |
+| `server-ip.txt` | **(opcional)** Fixa o IP do servidor (ex.: `192.168.0.94`) |
+| `server-port.txt` | **(opcional)** Fixa a porta do painel (ex.: `9909`; padrão `5903`) |
 | `auto-heal.ps1` | Mantém agente vivo (boot + a cada 5 min) |
 | `CRIAR-ATALHOS.ps1` | Recria os atalhos na Área de Trabalho |
 | `instalar-silencioso.vbs` | Janela oculta para a tarefa agendada no boot/logon |
@@ -51,10 +53,10 @@ Tudo que é preciso estar na pasta (ela inteira):
 
 Na Área de Trabalho foram criados **2 atalhos**:
 
-- **INVENTARIO TI - Abrir Painel** → abre `http://<IP-ATUAL>:5903`
+- **INVENTARIO TI - Abrir Painel** → abre `http://<IP-ATUAL>:<PORTA>`
 - **ZABBIX - Abrir Painel** → abre `http://<IP-ATUAL>:8081`
 
-Eles detectam o IP do servidor automaticamente (testam `server-ip.txt`, depois `127.0.0.1`, depois fazem um **scan paralelo de toda a sub-rede** na porta `5903` — 254 IPs ao mesmo tempo, resposta em ~2s). **Não use IPs antigos fixos** (`192.168.0.102`, `.186`) — mudaram e dão `ERR_CONNECTION_TIMED_OUT`.
+Eles detectam o IP do servidor automaticamente (testam `server-ip.txt`, depois `127.0.0.1`, depois fazem um **scan paralelo de toda a sub-rede** na porta configurada — 254 IPs ao mesmo tempo, resposta em ~2s). **Não use IPs antigos fixos** (`192.168.0.102`, `.186`) — mudaram e dão `ERR_CONNECTION_TIMED_OUT`.
 
 Se precisar recriar os atalhos: execute `CRIAR-ATALHOS.ps1` (botão direito → Executar com PowerShell).
 
@@ -72,9 +74,11 @@ Se precisar recriar os atalhos: execute `CRIAR-ATALHOS.ps1` (botão direito → 
 O instalador **detecta sozinho** o IP do servidor:
 
 1. `server-ip.txt` (se existir ao lado do `.bat` — fixa o IP manualmente)
-2. Servidor local: `127.0.0.1:5903` responde → esta máquina **é** o servidor
-3. **Scan paralelo de toda a sub-rede** (254 IPs simultâneos na porta `5903`, espera global de 2s) e confirma com `/actuator/health` = 200 — só devolve IP que responde **UP**
+2. Servidor local: `127.0.0.1:<porta>` responde → esta máquina **é** o servidor
+3. **Scan paralelo de toda a sub-rede** (254 IPs simultâneos na porta de `server-port.txt`, padrão `5903`, espera global de 2s) e confirma com `/actuator/health` = 200 — só devolve IP que responde **UP**
 4. Fallback: `127.0.0.1`
+
+> **Servidor em outra porta:** se o painel oficial roda em `192.168.0.94:9909`, crie `server-ip.txt` com `192.168.0.94` e `server-port.txt` com `9909` na pasta do instalador. Todos os scripts (detecção, cadastro, auto-heal, atalhos e abertura final do painel) passam a usar essa porta. O `Server=`/`ServerActive=` do agente continua recebendo **apenas o IP** (a porta 10051 do Zabbix é separada).
 
 > **Por que paralelo:** a versão antiga testava a faixa `192.168.0.100-129` um IP por vez (timeout de 1s cada). Se o servidor estava fora da faixa (ex.: `.238`), o cliente apontava para `127.0.0.1` — o agente falava com ele mesmo e **nenhum dado chegava ao servidor**. Com o scan paralelo isso não acontece mais: qualquer IP da sub-rede é encontrado em ~2s.
 

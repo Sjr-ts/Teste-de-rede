@@ -14,6 +14,14 @@ $confDir = 'C:\Program Files\Zabbix Agent 2'
 $conf = Join-Path $confDir 'zabbix_agent2.conf'
 $serviceName = 'Zabbix Agent 2'
 
+# Porta do painel (padrão 5903; server-port.txt permite 9909 no servidor .94)
+$portaPainel = 5903
+$pf = Join-Path (Split-Path $PSCommandPath -Parent) 'server-port.txt'
+if (Test-Path -LiteralPath $pf) {
+    $pv = (Get-Content -LiteralPath $pf -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($pv -and "$pv".Trim() -match '^\d{2,5}$') { $portaPainel = [int]("$pv".Trim()) }
+}
+
 function Log($msg) {
     $linha = "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $msg"
     try { Add-Content -Path $log -Value $linha -ErrorAction SilentlyContinue } catch {}
@@ -23,7 +31,7 @@ function Log($msg) {
 # Registra um evento do agente na aplicação (vira log + alerta quando aplicavel).
 function ReportarEvento([string]$tipo, [string]$ip, [string]$detalhes) {
     try {
-        $base = 'http://' + $serverIp + ':5903'
+        $base = 'http://' + $serverIp + ':' + $portaPainel
         $sess = $null
         $cred = @{ username = 'admin'; senha = 'admin123' } | ConvertTo-Json -Compress
         $null = Invoke-WebRequest -SessionVariable sess -Uri ($base + '/api/auth/login') -Method Post `
@@ -38,7 +46,7 @@ function ReportarEvento([string]$tipo, [string]$ip, [string]$detalhes) {
 function EnviarIpParaAplicacao([string]$ip, [string]$servidor) {
     if (-not $ip) { return }
     try {
-        $base = 'http://' + $servidor + ':5903'
+        $base = 'http://' + $servidor + ':' + $portaPainel
         $sess = $null
         $cred = @{ username = 'admin'; senha = 'admin123' } | ConvertTo-Json -Compress
         $null = Invoke-WebRequest -SessionVariable sess -Uri ($base + '/api/auth/login') -Method Post `
@@ -100,7 +108,7 @@ function Get-ServerIp([string]$atual) {
     # 2) Se o Server= que JA esta no conf ainda responde em 10051, MANTÉM.
     #    (nao ha razao para trocar o que esta funcionando)
     if ($atual -and (Test-ZbxServer $atual)) { return $atual }
-    # 3) detecta o servidor de verdade (quem responde /actuator/health:5903)
+    # 3) detecta o servidor de verdade (quem responde /actuator/health na porta configurada)
     #    NUNCA o IP local desta maquina: em clientes isso apontava o agente
     #    para SI MESMO e o Zabbix nunca recebia os dados.
     $scan = Join-Path (Get-BaseDir) 'detect-server.ps1'

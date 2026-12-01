@@ -24,6 +24,14 @@ $ErrorActionPreference = 'Continue'
 $scriptDir = Split-Path -Parent $PSCommandPath
 $logPath = Join-Path $scriptDir 'instalar.log'
 
+# Porta do painel (padrão 5903; server-port.txt permite 9909)
+$portaPainel = 5903
+$pf = Join-Path $scriptDir 'server-port.txt'
+if (Test-Path -LiteralPath $pf) {
+    $pv = (Get-Content -LiteralPath $pf -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($pv -and "$pv".Trim() -match '^\d{2,5}$') { $portaPainel = [int]("$pv".Trim()) }
+}
+
 function Log([string]$msg, [string]$level = 'INFO') {
     $line = '[{0}] [{1,-5}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $level, $msg
     try { Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8 } catch { }
@@ -140,10 +148,10 @@ $det = Join-Path $scriptDir 'detect-server.ps1'
 if (Test-Path -LiteralPath $det) {
     $serverIp = (& powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $det | Select-Object -First 1)
     if ($serverIp) { $serverIp = "$serverIp".Trim() }
-    if ($serverIp -match '^\d{1,3}(\.\d{1,3}){3}$') { $server = "http://${serverIp}:5903" }
+    if ($serverIp -match '^\d{1,3}(\.\d{1,3}){3}$') { $server = "http://${serverIp}:${portaPainel}" }
 }
 if ($server) { Log "Servidor encontrado: $server" 'OK' }
-else { Log 'Servidor NAO encontrado (nenhum IP respondeu na porta 5903).' 'AVISO' }
+else { Log "Servidor NAO encontrado (nenhum IP respondeu na porta $portaPainel)." 'AVISO' }
 
 # ---------------------------------------------------------------- passo 5
 if ($server) {
@@ -162,7 +170,7 @@ if ($server) {
     Write-Host '   Inventario: ' + $painel -ForegroundColor Gray
 } else {
     Write-Host '   INSTALACAO executada, mas o servidor nao foi encontrado.' -ForegroundColor Yellow
-    Write-Host '   Verifique se o servidor esta ligado (porta 5903) e na mesma rede.' -ForegroundColor Yellow
+    Write-Host "   Verifique se o servidor esta ligado (porta $portaPainel) e na mesma rede." -ForegroundColor Yellow
 }
 Write-Host '   Log completo: instalar.log (ao lado deste arquivo)' -ForegroundColor Gray
 Write-Host '  ============================================================' -ForegroundColor Cyan

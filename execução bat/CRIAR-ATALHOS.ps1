@@ -11,6 +11,14 @@ $ErrorActionPreference = 'Stop'
 $dir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $desktop = [Environment]::GetFolderPath('Desktop')
 
+# Porta do painel (padrão 5903; server-port.txt permite 9909 no servidor .94)
+$portaPainel = 5903
+$pf = Join-Path $dir 'server-port.txt'
+if (Test-Path -LiteralPath $pf) {
+    $pv = (Get-Content -LiteralPath $pf -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($pv -and "$pv".Trim() -match '^\d{2,5}$') { $portaPainel = [int]("$pv".Trim()) }
+}
+
 # ---- 1) gerador dos abridores (detectam o servidor e abrem o painel) ----
 $vbsPainel = Join-Path $dir 'ABRIR-PAINEL.vbs'
 $vbsZabbix = Join-Path $dir 'ABRIR-ZABBIX.vbs'
@@ -18,7 +26,7 @@ $vbsZabbix = Join-Path $dir 'ABRIR-ZABBIX.vbs'
 $vbsConteudo = @'
 ' ABRIR-*.vbs - detecta o IP do servidor e abre o painel (sem digitar IP).
 ' Gerado pelo CRIAR-ATALHOS.ps1. Funciona em qualquer PC: usa o detect-server.ps1
-' ao lado (scan paralelo de toda a sub-rede na porta 5903).
+' ao lado (scan paralelo de toda a sub-rede na porta configurada em server-port.txt).
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 dir = fso.GetParentFolderName(WScript.ScriptFullName)
@@ -39,14 +47,15 @@ If fso.FileExists(det) Then
     End If
     On Error GoTo 0
 End If
-' PORTA e CAMINHO vem do nome do proprio arquivo (ABRIR-PAINEL = 5903, ABRIR-ZABBIX = 8081)
+' PORTA e CAMINHO vem do nome do proprio arquivo (ABRIR-PAINEL = porta do painel, ABRIR-ZABBIX = 8081)
 nome = fso.GetBaseName(WScript.ScriptFullName)
 If UCase(nome) = "ABRIR-ZABBIX" Then
     sh.Run "http://" & ip & ":8081/", 1, False
 Else
-    sh.Run "http://" & ip & ":5903/acesso-automatico.html", 1, False
+    sh.Run "http://" & ip & ":__PORTA__/acesso-automatico.html", 1, False
 End If
 '@
+$vbsConteudo = $vbsConteudo.Replace('__PORTA__', "$portaPainel")
 
 foreach ($alvo in @($vbsPainel, $vbsZabbix)) {
     # Sempre regrava: atualiza atalhos antigos que ainda abriam console.

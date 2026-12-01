@@ -5,8 +5,8 @@
 #
 # Ordem:
 #   1) server-ip.txt (fixo, se existir ao lado deste script)
-#   2) servidor LOCAL (127.0.0.1:5903 responde = esta maquina E o servidor)
-#   3) scan PARALELO de TODA a sub-rede (/24 da rota padrao) na porta 5903
+#   2) servidor LOCAL (127.0.0.1:<porta> responde = esta maquina E o servidor)
+#   3) scan PARALELO de TODA a sub-rede (/24 da rota padrao) na porta configurada
 #      - TCP connect assincrono em TODOS os IPs de uma vez + espera global
 #        de 2s (antes: 254 IPs x timeout sequencial = minutos; e a faixa
 #        antiga 192.168.0.100-129 NAO cobria o servidor em .238 - o cliente
@@ -20,6 +20,15 @@ param(
 $ErrorActionPreference = 'SilentlyContinue'
 $dir = Split-Path -Parent $PSCommandPath
 
+# Porta do painel: padrão 5903. Se existir server-port.txt ao lado, usa o valor dele
+# (ex.: 9909, quando o servidor oficial roda em 192.168.0.94:9909).
+$porta = 5903
+$portFile = Join-Path $dir 'server-port.txt'
+if (Test-Path -LiteralPath $portFile) {
+    $p = (Get-Content -LiteralPath $portFile -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($p -and "$p".Trim() -match '^\d{2,5}$') { $porta = [int]("$p".Trim()) }
+}
+
 # 1) arquivo fixo
 $fixo = Join-Path $dir 'server-ip.txt'
 if (Test-Path -LiteralPath $fixo) {
@@ -29,7 +38,7 @@ if (Test-Path -LiteralPath $fixo) {
 
 function Testar-Saude([string]$alvo) {
     try {
-        $r = Invoke-WebRequest -Uri "http://${alvo}:5903/actuator/health" -TimeoutSec 1 -UseBasicParsing
+        $r = Invoke-WebRequest -Uri "http://${alvo}:${porta}/actuator/health" -TimeoutSec 1 -UseBasicParsing
         if ($r.StatusCode -eq 200 -and $r.Content -match 'UP') { return $true }
     } catch { }
     return $false
@@ -60,7 +69,7 @@ $clientes = @()
 foreach ($ip in $ips) {
     try {
         $c = New-Object Net.Sockets.TcpClient
-        $ar = $c.BeginConnect($ip, 5903, $null, $null)
+        $ar = $c.BeginConnect($ip, $porta, $null, $null)
         $clientes += [pscustomobject]@{ Ip = $ip; C = $c; Ar = $ar }
     } catch { }
 }

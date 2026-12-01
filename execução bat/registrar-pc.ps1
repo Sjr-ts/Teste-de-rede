@@ -8,6 +8,14 @@ $ErrorActionPreference = 'Continue'
 $dir = $PSScriptRoot
 if (-not $dir) { $dir = Split-Path -Parent $MyInvocation.MyCommand.Path }
 $log = Join-Path $env:TEMP 'zabbix-registro-pc.log'
+
+# Porta do painel (padrão 5903; server-port.txt permite 9909 no servidor .94)
+$portaPainel = 5903
+$pf = Join-Path $dir 'server-port.txt'
+if (Test-Path -LiteralPath $pf) {
+    $pv = (Get-Content -LiteralPath $pf -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($pv -and "$pv".Trim() -match '^\d{2,5}$') { $portaPainel = [int]("$pv".Trim()) }
+}
 function Log($m) {
     $l = '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' + $m
     try { Add-Content -LiteralPath $log -Value $l -Encoding UTF8 } catch {}
@@ -78,7 +86,7 @@ try {
 
 # --- envia para a aplicacao (login + POST autenticado) ---
 try {
-    $base = 'http://' + $Servidor + ':5903'
+    $base = 'http://' + $Servidor + ':' + $portaPainel
     $sess = $null
     $cred = @{ username = 'admin'; senha = 'admin123' } | ConvertTo-Json -Compress
     $null = Invoke-WebRequest -SessionVariable sess -Uri ($base + '/api/auth/login') -Method Post `

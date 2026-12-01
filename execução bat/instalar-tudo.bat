@@ -47,6 +47,9 @@ set "ZBX_CONF_DIR=C:\Program Files\Zabbix Agent 2"
 set "ZBX_EXE=%ZBX_CONF_DIR%\zabbix_agent2.exe"
 set "SCRIPT_DIR=%~dp0"
 set "ZBX_SCRIPT_DIR=%SCRIPT_DIR%"
+REM Porta do painel: padrão 5903. server-port.txt permite 9909 (servidor .94).
+set "ZBX_PORT=5903"
+if exist "%SCRIPT_DIR%server-port.txt" for /f "usebackq delims=" %%P in ("%SCRIPT_DIR%server-port.txt") do set "ZBX_PORT=%%P"
 set "MSI_PATH=%SCRIPT_DIR%zabbix_agent2-7.0.31-windows-amd64-openssl.msi"
 set "MSI_URL=https://cdn.zabbix.com/zabbix/binaries/stable/7.0/7.0.31/zabbix_agent2-7.0.31-windows-amd64-openssl.msi"
 set "VBS_PATH=%SCRIPT_DIR%instalar-silencioso.vbs"
@@ -324,7 +327,7 @@ call :log "[AVISO] Servidor Zabbix indefinido - pulando teste 10051."
 REM ---- Monitoramento em tempo real: mostra os KPIs do PC no final ----
 REM Dados REAIS lidos da propria aplicacao (sem senha, somente leitura).
 call :log "[INFO] Consultando monitoramento em tempo real..."
-powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "try { $pc='http://%ZBX_SERVER%:5903'; $sess=$null; $body=@{username='admin';senha='admin123'}|ConvertTo-Json -Compress; $null=Invoke-WebRequest -SessionVariable sess -Uri ($pc+'/api/auth/login') -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 10; $s=Invoke-RestMethod -WebSession $sess -Uri ($pc+'/api/monitor/sistema') -TimeoutSec 10; $z=Invoke-RestMethod -WebSession $sess -Uri ($pc+'/api/zabbix/resumo') -TimeoutSec 10; $pct=[char]37; $cpu=if($null -ne $s.cpu.usoPct){[string]$s.cpu.usoPct+$pct}else{'?'}; $ram=if($null -ne $s.memoria.usoPct){[string]$s.memoria.usoPct+$pct}else{'?'}; $dd=($s.disco.discos | Select-Object -First 1); $disco=if($dd -and $null -ne $dd.usoPct){[string]$dd.usoPct+$pct}else{'?'}; $ip=($s.rede | Select-Object -First 1).ip; Write-Output ('  PC: '+$s.hostname+'  IP: '+$ip); Write-Output ('  CPU: '+$cpu+'   RAM: '+$ram+'   Disco: '+$disco+'   Uptime: '+$s.uptime.uptimeHumano); Write-Output ('  Zabbix: '+$z.zabbix.disponiveis+' disponiveis / '+$z.zabbix.totalHosts+' hosts  |  '+$z.problemas.total+' problemas ('+$z.problemas.criticos+' criticos)'); Write-Output ('  Painel em tempo real: '+$pc+'/acesso-automatico.html') } catch { Write-Output ('  Monitoramento indisponivel: '+$_.Exception.Message) }"
+powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "try { $pc='http://%ZBX_SERVER%:%ZBX_PORT%'; $sess=$null; $body=@{username='admin';senha='admin123'}|ConvertTo-Json -Compress; $null=Invoke-WebRequest -SessionVariable sess -Uri ($pc+'/api/auth/login') -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 10; $s=Invoke-RestMethod -WebSession $sess -Uri ($pc+'/api/monitor/sistema') -TimeoutSec 10; $z=Invoke-RestMethod -WebSession $sess -Uri ($pc+'/api/zabbix/resumo') -TimeoutSec 10; $pct=[char]37; $cpu=if($null -ne $s.cpu.usoPct){[string]$s.cpu.usoPct+$pct}else{'?'}; $ram=if($null -ne $s.memoria.usoPct){[string]$s.memoria.usoPct+$pct}else{'?'}; $dd=($s.disco.discos | Select-Object -First 1); $disco=if($dd -and $null -ne $dd.usoPct){[string]$dd.usoPct+$pct}else{'?'}; $ip=($s.rede | Select-Object -First 1).ip; Write-Output ('  PC: '+$s.hostname+'  IP: '+$ip); Write-Output ('  CPU: '+$cpu+'   RAM: '+$ram+'   Disco: '+$disco+'   Uptime: '+$s.uptime.uptimeHumano); Write-Output ('  Zabbix: '+$z.zabbix.disponiveis+' disponiveis / '+$z.zabbix.totalHosts+' hosts  |  '+$z.problemas.total+' problemas ('+$z.problemas.criticos+' criticos)'); Write-Output ('  Painel em tempo real: '+$pc+'/acesso-automatico.html') } catch { Write-Output ('  Monitoramento indisponivel: '+$_.Exception.Message) }"
 
 call :log "[FIM] Concluido. Host=%COMPUTERNAME% Server=%ZBX_SERVER%"
 
@@ -336,10 +339,10 @@ echo  ============================================================
 echo   INSTALACAO CONCLUIDA!
 echo   Host: %COMPUTERNAME%  ^|  Servidor detectado: %ZBX_SERVER%
 echo   Zabbix:  http://%ZBX_SERVER%:8081  (Admin / Monitor2026!)
-echo   Inventario: http://%ZBX_SERVER%:5903  (admin / admin123)
+echo   Inventario: http://%ZBX_SERVER%:%ZBX_PORT%  (admin / admin123)
 echo  ============================================================
 echo.
-start "" "http://%ZBX_SERVER%:5903/acesso-automatico.html"
+start "" "http://%ZBX_SERVER%:%ZBX_PORT%/acesso-automatico.html"
 pause
 :fim_silent
 
