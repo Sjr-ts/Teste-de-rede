@@ -6,7 +6,7 @@
  */
 const os = require('os');
 const fs = require('fs');
-const { exec, execFile } = require('child_process');
+const { exec, execFile, execFileSync } = require('child_process');
 const tempoReal = require('./tempo-real');
 
 // Categorias de contador de CPU, em ordem de preferencia.
@@ -187,6 +187,19 @@ function disco() {
     });
 }
 
+function nomeGpuLinux() {
+    if (_gpuNomeCache) return _gpuNomeCache;
+    try {
+        const out = execFileSync('lspci', [], { encoding: 'utf8', timeout: 3000 });
+        const linha = out.split('\n').find(l => /vga|3d|display/i.test(l));
+        const m = linha && /^\d{2}:\d{2}\.\d\s+(\S.*)$/.exec(linha);
+        const texto = m && m[1];
+        const nome = texto && texto.split(': ').pop().trim();
+        if (nome) { _gpuNomeCache = nome; return nome; }
+    } catch (e) {}
+    return null;
+}
+
 /** GPU: primeiro o amostrador persistente (ja em loop); senao nvidia-smi / Get-Counter. */
 let _gpuNomeCache = null; // nome resolvido 1x via WMI (evita WMI a cada coleta)
 function gpu() {
@@ -212,6 +225,12 @@ function gpu() {
                     return { nome: p[0], usoPct: parseFloat(p[1]), memoriaUsadaMb: parseFloat(p[2]), memoriaTotalMb: parseFloat(p[3]), temperaturaC: parseFloat(p[4]) };
                 });
                 return resolve({ fonte: 'nvidia-smi', gpus });
+            }
+            if (process.platform !== 'win32') {
+                const nome = nomeGpuLinux();
+                return resolve(nome
+                    ? { fonte: 'sem-contador', gpus: [{ nome, usoPct: null, observacao: 'GPU sem contador de uso disponivel' }] }
+                    : { indisponivel: 'GPU sem contador de uso e sem nome identificavel.' });
             }
             // 2) Get-Counter com amostragem melhorada (3 amostras, media)
             // Para GPU integrada (Intel Iris Xe), usa contador dedicado

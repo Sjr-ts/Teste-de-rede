@@ -858,7 +858,7 @@ function obterPainel() {
             alertasAtivos: alertas.filter(al => al.host === a.ip || al.host === (ml && ml.hostname)).length,
             fonte: local ? 'ICMP + METRICAS_LOCAIS' : 'ICMP_PING_NATIVO_SO',
             cpu: ml && ml.cpu && ml.cpu.usoPct != null ? ml.cpu.usoPct + '%' : (ml ? 'INDISPONIVEL' : 'INDISPONIVEL'),
-            gpu: ml && ml.gpu && ml.gpu.gpus && ml.gpu.gpus.length ? ml.gpu.gpus.map(g => g.usoPct != null ? g.usoPct + '%' : '?').join(' | ') : (ml && ml.gpu && ml.gpu.indisponivel ? 'INDISP.' : 'INDISPONIVEL'),
+            gpu: ml && ml.gpu && ml.gpu.gpus && ml.gpu.gpus.length ? ml.gpu.gpus.map(g => g.usoPct != null ? g.usoPct + '%' : (g.nome || 'GPU desconhecida')).join(' | ') : (ml && ml.gpu && ml.gpu.indisponivel ? 'INDISP.' : 'INDISPONIVEL'),
             ram: ml && ml.memoria ? ml.memoria.usoPct + '% (' + ml.memoria.usadoGb + '/' + ml.memoria.totalGb + ' GB)' : 'INDISPONIVEL',
             disco: ml && ml.disco && ml.disco.discos ? ml.disco.discos.map(d => d.letra + ' ' + d.usoPct + '%').join(' | ') : 'INDISPONIVEL',
             uptime: ml && ml.uptime ? ml.uptime.uptimeHumano : null,
