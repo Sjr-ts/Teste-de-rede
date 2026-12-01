@@ -5,9 +5,10 @@ computadores, monitoramento de rede em tempo real, métricas reais de CPU/GPU/RA
 disco/uptime, integração com Zabbix 7.0 e **instalador de agente em 1 clique**.
 
 > **Repositório:** https://github.com/Sjr-ts/Teste-de-rede · branch `main`
-> **Painel:** `http://<ip-do-servidor>:5903/index.html` (no servidor atual:
-> `http://192.168.0.238:5903/index.html`) · **login:** `admin` / senha local
-> definida pelo administrador (ver `monitor/users.json`, fora do git).
+> **Painel:** `http://<ip-do-servidor>:<porta>/index.html` (nesta instalação:
+> `http://192.168.0.94:9909/`) · **login:** `admin` / senha local definida pelo
+> administrador (ver `monitor/users.json`, fora do git). A porta é configurável
+> por `PORT` (padrão `5903`).
 > **Estado atual:** `main` sincronizada com o GitHub; suíte de testes **43/43**
 > a partir de um clone limpo (`npm install && npm test`).
 
@@ -93,7 +94,7 @@ disco/uptime, integração com Zabbix 7.0 e **instalador de agente em 1 clique**
 
 ```
    Navegador (SPA vanilla, sem build)
-        │  HTTP :5903 · SSE /api/monitor/stream
+        │  HTTP :PORT (padrão 5903; aqui 9909) · SSE /api/monitor/stream
         ▼
    server.cjs ── Express ──┬── REST /api/* (auth por cookie HttpOnly)
         │                  ├── enriquecimento com Zabbix (/api/zabbix/*)
@@ -127,7 +128,7 @@ recriado quando a assinatura muda) e SSE para empurrar métricas sem refresh.
    - quando o IP local muda, **substitui** o registro antigo pelo novo.
 2. **Ciclo do coletor** (`executarCiclo()`, a cada **2 s**):
    - `pingRapido()` faz TCP connect paralelo nas portas **10050** (agente) e
-     **5903** (painel), timeout 200 ms por porta;
+     **PORT** do painel (padrão 5903; aqui 9909), timeout 200 ms por porta;
    - 100 IPs levam ~300 ms (medido) — muito abaixo do limite de 15 s;
    - grava medição, atualiza falhas consecutivas e histórico deslizante;
    - classifica o estado e grava alertas.
@@ -386,11 +387,12 @@ Copy-Item monitor\zabbix-config.example.json monitor\zabbix-config.json
 # stack Zabbix local (opcional)
 docker compose -f docker-compose.zabbix.yml up -d
 
-# servidor
-node server.cjs        # ou .\iniciar-servidor.cmd
+# servidor (padrão 5903; nesta instalação usamos 9909)
+node server.cjs
+$env:PORT = 9909; node server.cjs
 ```
 
-Abrir `http://localhost:5903/index.html`.
+Abrir `http://localhost:9909/index.html` (ou `http://192.168.0.94:9909/`).
 
 **Nos PCs clientes:** copiar a pasta `execução bat/` e rodar
 `INSTALAR-1-CLIQUE.vbs` (duplo clique → UAC → pronto).

@@ -3,7 +3,7 @@
     {
       "id": 1,
       "nomePc": "TERM-NOT-TI",
-      "ipAddress": "192.168.0.238",
+      "ipAddress": "192.168.0.94",
       "status": "ATIVO",
       "dataCadastro": "2026-11-30T12:45:25.424Z",
       "departamento": "TI",
@@ -7784,8 +7784,28 @@
       "descricao": "Computador removido para repetir teste do instalador 1-clique: TERM-NOT-TI",
       "dataAtividade": "2026-11-30T08:28:45.3586445-04:00",
       "ipAddress": ""
+    },
+    {
+      "id": 667,
+      "usuario": "admin",
+      "acao": "ATUALIZACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 1,
+      "descricao": "IP do servidor atualizado para 192.168.0.94 (painel na porta 9909)",
+      "dataAtividade": "2026-12-01T13:04:05.031Z",
+      "ipAddress": "192.168.0.94"
+    },
+    {
+      "id": 668,
+      "usuario": "admin",
+      "acao": "ATUALIZACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 1,
+      "descricao": "IP do servidor alinhado para 192.168.0.94 (painel :9909 e host Zabbix)",
+      "dataAtividade": "2026-12-01T13:06:06.161Z",
+      "ipAddress": "192.168.0.94"
     }
   ],
   "alertas": [],
-  "_rev": 296
+  "_rev": 297
 }

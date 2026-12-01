@@ -4132,7 +4132,7 @@ function showSystemInfo() {
             '<div style="font-size:12px;color:var(--text-muted);">' +
             '<p><b>Servidor:</b> Node.js + Express</p>' +
             '<p><b>Banco:</b> JSON (data.json) + arquivos de monitoramento</p>' +
-            '<p><b>Porta:</b> 5903</p>' +
+            '<p><b>Porta:</b> ' + (window.location.port || '5903') + '</p>' +
             '<p><b>URL:</b> ' + escapeHtml(window.location.host) + '</p>' +
             '</div></div>',
             '<button onclick="closeModal()" class="btn btn-ghost btn-sm">Fechar</button>'

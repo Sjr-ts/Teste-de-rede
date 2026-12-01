@@ -24,7 +24,7 @@ function tentarPorta(host, porta, timeoutMs) {
     });
 }
 
-async function pingRapido(host, { portas = [10050, 5903], timeoutMs = 200 } = {}) {
+async function pingRapido(host, { portas = [10050, Number(process.env.PORT || 5903)], timeoutMs = 200 } = {}) {
     const inicio = Date.now();
     for (const porta of portas) {
         const r = await tentarPorta(host, porta, timeoutMs);
