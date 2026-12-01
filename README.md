@@ -129,8 +129,10 @@ recriado quando a assinatura muda) e SSE para empurrar métricas sem refresh.
 2. **Ciclo do coletor** (`executarCiclo()`, a cada **2 s**):
    - `pingRapido()` faz TCP connect paralelo nas portas **10050** (agente) e
      **PORT** do painel (padrão 5903; aqui 9909), timeout 200 ms por porta;
-   - 100 IPs levam ~300 ms (medido) — muito abaixo do limite de 15 s;
-   - grava medição, atualiza falhas consecutivas e histórico deslizante;
+    - 100 IPs levam ~300 ms (medido) — muito abaixo do limite de 15 s;
+    - se nenhuma porta TCP responder, usa ICMP nativo como fallback (dado real:
+      o TCP sozinho marca como sem resposta hosts que respondem ping);
+    - grava medição, atualiza falhas consecutivas e histórico deslizante;
    - classifica o estado e grava alertas.
 3. **Enriquecimento Zabbix** (`server.cjs`):
    - disponibilidade/latência e métricas completas vindas da API;

@@ -127,7 +127,7 @@ function parsePingOutput(host, stdout, stderr, tentativas) {
     const reTempo = /tempo[=<]?\s*(\d+(?:[.,]\d+)?)\s*ms/i;
     const reTime = /time[=<]?\s*(\d+(?:[.,]\d+)?)\s*ms/i;
     for (const line of text.split(/\r?\n/)) {
-        if (/resposta de|reply from/i.test(line)) {
+        if (/resposta de|reply from|bytes from/i.test(line)) {
             let m = reTempo.exec(line) || reTime.exec(line);
             if (m) latenciasMs.push(parseFloat(m[1].replace(',', '.')));
         }
@@ -142,11 +142,16 @@ function parsePingOutput(host, stdout, stderr, tentativas) {
     const reStats = /Enviados\s*=\s*(\d+).*?Recebidos\s*=\s*(\d+).*?Perdidos\s*=\s*(\d+)/i;
     const reStatsEn = /Sent\s*=\s*(\d+).*?Received\s*=\s*(\d+).*?Lost\s*=\s*(\d+)/i;
     const ms = reStats.exec(text) || reStatsEn.exec(text);
+    let mIp = null;
     if (ms) {
         enviado = parseInt(ms[1], 10);
         recebido = parseInt(ms[2], 10);
         const perdidos = parseInt(ms[3], 10);
         perdaPct = enviado > 0 ? (perdidos / enviado) * 100 : 100;
+    } else if ((mIp = /(\d+) packets transmitted,\s*(\d+) received/i.exec(text))) {
+        enviado = parseInt(mIp[1], 10);
+        recebido = parseInt(mIp[2], 10);
+        perdaPct = enviado > 0 ? ((enviado - recebido) / enviado) * 100 : 100;
     } else {
         // fallback: "0% de perda" / "0% loss"
         const reLoss = /(\d+(?:[.,]\d+)?)\s*%\s*(?:de\s*)?perda|(\d+(?:[.,]\d+)?)\s*%\s*loss/i;

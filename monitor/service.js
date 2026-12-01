@@ -157,7 +157,7 @@ function obterAlvos() {
                 // Registro criado pelo instalador do agente so e alvo de
                 // monitoramento enquanto o agente existir. Sem ele, some da
                 // tabela (o cadastro no Inventario permanece para o suporte).
-                if (c._origem === 'INSTALADOR_AGENTE' && ehHostLocal(ip) && !agenteLocalInstalado()) continue;
+                if (process.platform === 'win32' && c._origem === 'INSTALADOR_AGENTE' && ehHostLocal(ip) && !agenteLocalInstalado()) continue;
                 inventory.push({
                     id: c.id,
                     nome: c.nomePc || ('PC-' + c.id),
@@ -447,12 +447,16 @@ async function executarCiclo() {
                 try {
                     // Modo rapido: TCP connect paralelo (100 IPs em ~300ms).
                     // Mantem o ICMP para latencia quando nao estiver ativo.
-                    const r = coletor.metodoRapido
+                    let r = coletor.metodoRapido
                         ? await pingRapido(alvo.ip, { timeoutMs: 300 })
                         : await ping(alvo.ip, {
                             tentativas: coletor.tentativasPorCiclo,
                             timeoutMs: coletor.timeoutMs
                         });
+                    if (coletor.metodoRapido && !r.ok) {
+                        const icmp = await ping(alvo.ip, { tentativas: 1, timeoutMs: Math.max(500, coletor.timeoutMs || 2000) });
+                        if (icmp.ok) r = icmp;
+                    }
                     const reg = {
                         host: alvo.ip,
                         nome: alvo.nome,

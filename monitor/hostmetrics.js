@@ -5,6 +5,7 @@
  * Nao inventa valores: se nao conseguir medir, retorna indisponivel.
  */
 const os = require('os');
+const fs = require('fs');
 const { exec, execFile } = require('child_process');
 const tempoReal = require('./tempo-real');
 
@@ -139,6 +140,26 @@ function disco() {
     }
     if (!_discoCache.dados && _discoFalhaTs && (Date.now() - _discoFalhaTs) < 15000) {
         return Promise.resolve({ indisponivel: 'Falha recente ao consultar discos (nova tentativa em ate 15s).' });
+    }
+    if (process.platform !== 'win32') {
+        try {
+            const st = fs.statfsSync('/');
+            const total = st.blocks * st.bsize;
+            const livre = st.bavail * st.bsize;
+            const usado = total - livre;
+            const gb = n => Math.round(n / 1073741824 * 100) / 100;
+            const dados = { discos: [{
+                letra: '/',
+                totalGb: gb(total),
+                usadoGb: gb(usado),
+                livreGb: gb(livre),
+                usoPct: Math.round(usado / total * 1000) / 10
+            }] };
+            _discoCache = { ts: Date.now(), dados };
+            return Promise.resolve(dados);
+        } catch (e) {
+            return Promise.resolve({ indisponivel: 'statfs indisponivel nesta plataforma.' });
+        }
     }
     return new Promise((resolve) => {
         const cmd = 'powershell -NoProfile -Command "Get-CimInstance Win32_LogicalDisk -Filter \\"DriveType=3\\" | Select-Object DeviceID,@{n=\'TotalGB\';e={[math]::Round($_.Size/1GB,2)}},@{n=\'FreeGB\';e={[math]::Round($_.FreeSpace/1GB,2)}},@{n=\'UsedGB\';e={[math]::Round(($_.Size-$_.FreeSpace)/1GB,2)}},@{n=\'UsagePct\';e={[math]::Round(($_.Size-$_.FreeSpace)/$_.Size*100,1)}} | ConvertTo-Json"';
