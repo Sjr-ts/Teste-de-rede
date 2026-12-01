@@ -1726,6 +1726,26 @@
   ],
   "logs": [
     {
+      "id": 670,
+      "usuario": "AGENTE",
+      "acao": "BOOT",
+      "entidade": "AGENTE",
+      "entidadeId": 2,
+      "descricao": "Computador ligado / agente iniciado — TERM-COMPRAS10 (192.168.0.108)",
+      "dataAtividade": "2026-12-01T13:48:18.230Z",
+      "ipAddress": "192.168.0.108"
+    },
+    {
+      "id": 669,
+      "usuario": "INSTALADOR",
+      "acao": "ALTERACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 2,
+      "descricao": "Dados preenchidos automaticamente pelo instalador: TERM-COMPRAS10 (192.168.0.108)",
+      "dataAtividade": "2026-12-01T13:48:18.147Z",
+      "ipAddress": "192.168.0.108"
+    },
+    {
       "id": 666,
       "usuario": "INSTALADOR",
       "acao": "ALTERACAO",
@@ -7807,5 +7827,5 @@
     }
   ],
   "alertas": [],
-  "_rev": 297
+  "_rev": 299
 }
