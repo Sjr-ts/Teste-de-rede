@@ -8,7 +8,8 @@ disco/uptime, integração com Zabbix 7.0 e **instalador de agente em 1 clique**
 > **Painel:** `http://<ip-do-servidor>:5903/index.html` (no servidor atual:
 > `http://192.168.0.238:5903/index.html`) · **login:** `admin` / senha local
 > definida pelo administrador (ver `monitor/users.json`, fora do git).
-> **Estado atual:** 92 commits, suíte de testes **43/43**, tudo enviado ao GitHub.
+> **Estado atual:** `main` sincronizada com o GitHub; suíte de testes **43/43**
+> a partir de um clone limpo (`npm install && npm test`).
 
 ---
 
@@ -280,6 +281,11 @@ node --check server.cjs
 node --check monitor/service.js
 ```
 
+O teste de integração HTTP sobe o servidor em **sandbox temporário**, com
+configuração e usuário de teste gerados na hora: não lê, copia nem altera
+`monitor/config.json`, credenciais ou telemetria locais. Por isso a suíte passa
+completa logo após `git clone` + `npm install`.
+
 Validações já executadas e registradas nos commits:
 
 - instalador E2E do zero (desinstalar → UAC → instalar): `exit=0`, MSI baixado,
@@ -322,7 +328,8 @@ Validações já executadas e registradas nos commits:
 | 2026-11-30 | Tempo real 1 s (Zabbix, painel, cache) | `db77507` |
 | 2026-11-30 | Coletor TCP paralelo: ~300 ms para 100 PCs | `49ec864` |
 
-**Total:** 92 commits. Linha do tempo reconstruída de `git log --date=short`.
+Os 29 hashes acima foram conferidos um a um no `git log`; o histórico completo
+fica no repositório.
 
 ---
 

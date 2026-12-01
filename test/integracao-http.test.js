@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -8,6 +9,7 @@ const { spawn } = require('child_process');
 // (Os outros testes verificam funcoes puras/fonte; este valida o HTTP de fato.)
 const repo = path.join(__dirname, '..');
 const PORTA = 15903;
+let sandbox = null;
 let child = null;
 
 function esperar(ms) { return new Promise(r => setTimeout(r, ms)); }
@@ -23,21 +25,48 @@ async function esperarServidor() {
     return false;
 }
 
+function prepararSandbox() {
+    sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-ti-http-'));
+    const locales = /(^|[\\/])(\.git|node_modules)([\\/]|$)|(^|[\\/])(config|zabbix-config|users|auth-secret|webhook-secret|api-tokens)\.json$/;
+    fs.cpSync(repo, sandbox, { recursive: true, filter: (src) => !locales.test(src) });
+    fs.symlinkSync(path.join(repo, 'node_modules'), path.join(sandbox, 'node_modules'), 'dir');
+
+    const cfg = JSON.parse(fs.readFileSync(path.join(sandbox, 'monitor', 'config.example.json'), 'utf8'));
+    cfg.zabbix.habilitado = false;
+    fs.writeFileSync(path.join(sandbox, 'monitor', 'config.json'), JSON.stringify(cfg, null, 2));
+
+    const zbxBruto = fs.readFileSync(path.join(sandbox, 'monitor', 'zabbix-config.example.json'), 'utf8');
+    const zbx = JSON.parse(zbxBruto.charCodeAt(0) === 0xFEFF ? zbxBruto.slice(1) : zbxBruto);
+    zbx.url = '';
+    fs.writeFileSync(path.join(sandbox, 'monitor', 'zabbix-config.json'), JSON.stringify(zbx, null, 2));
+
+    fs.mkdirSync(path.join(sandbox, 'monitor', 'data'), { recursive: true });
+    const auth = require(path.join(sandbox, 'monitor', 'auth.js'));
+    const criado = auth.criarUsuario({
+        username: 'admin', senha: 'admin123', nome: 'Admin de Teste', perfil: 'ADMIN'
+    });
+    assert.ok(!criado.erro, 'usuario de teste deve ser criado: ' + (criado && criado.erro));
+}
+
+function limpar() {
+    if (child) { child.kill(); child = null; }
+    if (sandbox) { fs.rmSync(sandbox, { recursive: true, force: true }); sandbox = null; }
+}
+
 test('integração HTTP: health, login, /api/data e painel com KPIs', { timeout: 30000 }, async (t) => {
-    const env = Object.assign({}, process.env, { PORT: String(PORTA) });
-    // server.cjs lê PORT de process.env? Se nao, usa 5903 fixo — nesse caso
-    // pulamos o teste para nao conflitar com o servidor em producao.
     const src = fs.readFileSync(path.join(repo, 'server.cjs'), 'utf8');
-    const usaEnvPort = /process\.env\.PORT/.test(src);
-    if (!usaEnvPort) {
-        t.skip('server.cjs usa porta fixa 5903 (sem suporte a process.env.PORT)');
+    if (!/process\.env\.PORT/.test(src)) {
+        t.skip('server.cjs usa porta fixa (sem suporte a process.env.PORT)');
         return;
     }
-    child = spawn(process.execPath, ['server.cjs'], { cwd: repo, env, stdio: 'ignore' });
-    const up = await esperarServidor();
-    assert.ok(up, 'servidor deveria subir na porta temporaria');
 
+    prepararSandbox();
     try {
+        const env = Object.assign({}, process.env, { PORT: String(PORTA) });
+        child = spawn(process.execPath, ['server.cjs'], { cwd: sandbox, env, stdio: 'ignore' });
+        const up = await esperarServidor();
+        assert.ok(up, 'servidor deveria subir na porta temporaria');
+
         const h = await (await fetch(`http://127.0.0.1:${PORTA}/actuator/health`)).json();
         assert.equal(h.status, 'UP');
 
@@ -62,6 +91,6 @@ test('integração HTTP: health, login, /api/data e painel com KPIs', { timeout:
             r.desligadosEsperados + r.empresaParada + r.ipObsoleto;
         assert.equal(soma, r.totalAlvos, 'KPIs devem ser mutuamente exclusivos');
     } finally {
-        if (child) { child.kill(); child = null; }
+        limpar();
     }
 });
