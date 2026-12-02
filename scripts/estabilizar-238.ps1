@@ -68,7 +68,16 @@ Write-Output '=== Portproxy (deve continuar) ==='
 Write-Output '=== Zabbix server local (deve estar exited/no) ==='
 Write-Output ('  status='+(docker inspect zbx-server --format '{{.State.Status}}' 2>$null)+' restart='+(docker inspect zbx-server --format '{{.HostConfig.RestartPolicy.Name}}' 2>$null))
 
-# 4) travar data.json como SOMENTE-LEITURA na .238 (barreira final)
+# 4) remove temporarios de escrita atomica interrompida
+Get-ChildItem -LiteralPath (Split-Path $PSScriptRoot -Parent) -Filter 'data.json.tmp-*' -ErrorAction SilentlyContinue | ForEach-Object {
+    try {
+        [System.IO.File]::SetAttributes($_.FullName, [System.IO.FileAttributes]::Normal)
+        Remove-Item -LiteralPath $_.FullName -Force
+        Write-Output ("  temporario removido: "+$_.Name)
+    } catch {}
+}
+
+# 5) travar data.json como SOMENTE-LEITURA na .238 (barreira final)
 $repo = Split-Path $PSScriptRoot -Parent
 $dataFile = Join-Path $repo 'data.json'
 if (Test-Path -LiteralPath $dataFile) {
