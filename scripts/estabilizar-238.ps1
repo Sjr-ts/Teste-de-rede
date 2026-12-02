@@ -68,4 +68,13 @@ Write-Output '=== Portproxy (deve continuar) ==='
 Write-Output '=== Zabbix server local (deve estar exited/no) ==='
 Write-Output ('  status='+(docker inspect zbx-server --format '{{.State.Status}}' 2>$null)+' restart='+(docker inspect zbx-server --format '{{.HostConfig.RestartPolicy.Name}}' 2>$null))
 
+# 4) travar data.json como SOMENTE-LEITURA na .238 (barreira final)
+$repo = Split-Path $PSScriptRoot -Parent
+$dataFile = Join-Path $repo 'data.json'
+if (Test-Path -LiteralPath $dataFile) {
+    Set-ItemProperty -LiteralPath $dataFile -Name IsReadOnly -Value $true
+    Write-Output ("  data.json travado (somente-leitura): " + (Get-ItemProperty -LiteralPath $dataFile).IsReadOnly)
+    Write-Output '  Se precisar gravar de novo: Set-ItemProperty data.json -Name IsReadOnly -Value $false'
+}
+
 Write-Output '=== Concluido. Agora sincronize o git: git pull origin main ==='

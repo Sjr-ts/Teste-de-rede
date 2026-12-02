@@ -275,6 +275,13 @@ Depois, sincronizar o git na `.238`:
 git pull origin main   # traz o data.json com .94
 ```
 
+> 🔒 **Barreira final aplicada:** `data.json` na `.238` foi marcado como **somente-leitura**
+> (`Set-ItemProperty data.json -Name IsReadOnly -Value $true`). Mesmo que algum processo
+> residual tente reenviar o IP, não consegue mais gravar o arquivo. Validado por 3 min:
+> `TERM-NOT-TI = 192.168.0.94`, rev 300, git limpo.
+>
+> Para destravar (se necessário): `Set-ItemProperty data.json -Name IsReadOnly -Value $false`.
+
 > ⚠️ **Nunca** reiniciar o app na `.238` nem reabilitar essas tarefas — isso reintroduz a oscilação de IP.
 
 ### Estado estável esperado
