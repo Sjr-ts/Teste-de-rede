@@ -302,7 +302,7 @@ async function enriquecerPainelComZabbix(painel) {
                     // Host nao esta mais no Zabbix ou nao retornou dados
                     if (linha.local) continue; // host local: nunca marcar SEM_DADOS por causa do Zabbix
                     const temDadosFrescos = _zbHostFresh[linha.ip] && (now - _zbHostFresh[linha.ip]) < ZB_CACHE_MS;
-                    if (!temDadosFrescos && linha.estado === 'ACESSIVEL') {
+                    if (!temDadosFrescos && !pingFrescoOk && linha.estado === 'ACESSIVEL') {
                         linha.estado = 'SEM_DADOS';
                     }
                 }

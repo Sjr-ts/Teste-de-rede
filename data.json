@@ -16,6 +16,14 @@
       "sistemaOperacional": "Microsoft Windows 10 Pro 10.0.19045",
       "fornecedor": "AFOX",
       "macAddress": "00:AF:AE:68:61:3F"
+    },
+    {
+      "id": 3,
+      "nomePc": "TERM-NOT-TI",
+      "ipAddress": "192.168.0.238",
+      "status": "ATIVO",
+      "dataCadastro": "2026-12-02T17:48:03.248Z",
+      "departamento": "TI"
     }
   ],
   "manutencoes": [
