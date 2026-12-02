@@ -283,6 +283,46 @@ Depois disso, o proxy `/zabbix-api` da `.238` não é mais necessário (pode ser
 
 ---
 
+## 9.1 Desligar o Zabbix server da `.238` (definitivo)
+
+O `zbx-server` local **não é mais necessário** — a porta 10051 da `.238` é redirecionada para a `.94`. Para desligar e impedir que volte (inclusive após reboot):
+
+```powershell
+# na .238
+powershell -ExecutionPolicy Bypass -File scripts\desligar-zabbix-local.ps1
+```
+
+O script:
+1. para o container `zbx-server`;
+2. muda a restart policy para **`no`** (não volta com reboot);
+3. mantém `zbx-web` (8081) e `zbx-postgres` rodando;
+4. mantém o **portproxy** ativo.
+
+> ⚠️ **Nunca** executar `docker compose -f docker-compose.zabbix.yml up -d` na `.238` — isso traria o `zbx-server` de volta e ocuparia a porta 10051, quebrando o redirecionamento.
+
+Estado esperado na `.238`:
+
+```
+zbx-web      Up (healthy)
+zbx-postgres Up (healthy)
+zbx-server   Exited (0)        ← desligado, restart=no
+portproxy    192.168.0.238:10051 -> 192.168.0.94:10051
+```
+
+## 9.2 Garantir o Zabbix na `.94` (download do zero)
+
+A `.94` já roda Zabbix 7.0.32. Se precisar reinstalar/baixar as imagens:
+
+```bash
+# na .94
+git pull origin main
+bash scripts/instalar-zabbix-94.sh
+```
+
+O script é **idempotente**: verifica Docker + compose, faz `docker compose pull` (baixa `zabbix/zabbix-server-pgsql:alpine-7.0-latest`, `zabbix-web-nginx-pgsql` e `postgres:16-alpine` do Docker Hub), sobe os containers e valida a API em `127.0.0.1:8081`.
+
+---
+
 ## 10. Resumo executivo
 
 1. ✅ Servidor oficial: **`.94:9909`**.
@@ -290,4 +330,6 @@ Depois disso, o proxy `/zabbix-api` da `.238` não é mais necessário (pode ser
 3. ✅ **Zabbix server migrado**: `.238:10051` redireciona para `.94:10051` (portproxy).
 4. ✅ Painel da `.94` mostra CPU/RAM/GPU/disco do `TERM-COMPRAS10` com dados **reais via Zabbix local**.
 5. ✅ `Login Zabbix: falhou` no cliente é esperado e inofensivo; na `.94` foi corrigido.
-6. ⏳ Falta: push dos commits locais da `.94` (PAT).
+6. ✅ `zbx-server` da `.238` desligado com `restart=no` (script `scripts/desligar-zabbix-local.ps1`).
+7. ✅ `.94` consegue baixar/instalar o Zabbix com `bash scripts/instalar-zabbix-94.sh` (idempotente).
+8. ⏳ Falta: push dos commits locais da `.94` (PAT).
