@@ -29,7 +29,12 @@ function prepararSandbox() {
     sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-ti-http-'));
     const locales = /(^|[\\/])(\.git|node_modules)([\\/]|$)|(^|[\\/])(config|zabbix-config|users|auth-secret|webhook-secret|api-tokens)\.json$/;
     fs.cpSync(repo, sandbox, { recursive: true, filter: (src) => !locales.test(src) });
-    fs.symlinkSync(path.join(repo, 'node_modules'), path.join(sandbox, 'node_modules'), 'dir');
+    // symlink exige Developer Mode no Windows (EPERM); tenta e cai para copia.
+    try {
+        fs.symlinkSync(path.join(repo, 'node_modules'), path.join(sandbox, 'node_modules'), 'dir');
+    } catch (e) {
+        fs.cpSync(path.join(repo, 'node_modules'), path.join(sandbox, 'node_modules'), { recursive: true });
+    }
 
     const cfg = JSON.parse(fs.readFileSync(path.join(sandbox, 'monitor', 'config.example.json'), 'utf8'));
     cfg.zabbix.habilitado = false;
@@ -48,9 +53,23 @@ function prepararSandbox() {
     assert.ok(!criado.erro, 'usuario de teste deve ser criado: ' + (criado && criado.erro));
 }
 
-function limpar() {
-    if (child) { child.kill(); child = null; }
-    if (sandbox) { fs.rmSync(sandbox, { recursive: true, force: true }); sandbox = null; }
+async function limpar() {
+    if (child) {
+        const p = child;
+        p.kill();
+        // No Windows o processo filho segura os arquivos de node_modules por
+        // alguns ms; espera ate ele sair antes de apagar o sandbox.
+        for (let i = 0; i < 40 && p.exitCode === null; i++) await esperar(50);
+        child = null;
+    }
+    if (sandbox) {
+        const dir = sandbox;
+        sandbox = null;
+        for (let i = 0; i < 10; i++) {
+            try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); break; }
+            catch (e) { if (i === 9) throw e; await esperar(200); }
+        }
+    }
 }
 
 test('integração HTTP: health, login, /api/data e painel com KPIs', { timeout: 30000 }, async (t) => {
@@ -91,6 +110,6 @@ test('integração HTTP: health, login, /api/data e painel com KPIs', { timeout:
             r.desligadosEsperados + r.empresaParada + r.ipObsoleto;
         assert.equal(soma, r.totalAlvos, 'KPIs devem ser mutuamente exclusivos');
     } finally {
-        limpar();
+        await limpar();
     }
 });
