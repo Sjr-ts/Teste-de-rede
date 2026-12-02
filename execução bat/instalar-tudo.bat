@@ -52,6 +52,11 @@ set "ZBX_PORT=5903"
 if exist "%SCRIPT_DIR%server-port.txt" for /f "usebackq delims=" %%P in ("%SCRIPT_DIR%server-port.txt") do set "ZBX_PORT=%%P"
 REM remove espacos (inclusive finais) para nao quebrar a URL http://IP:PORTA/...
 set "ZBX_PORT=%ZBX_PORT: =%"
+REM Senha do Zabbix do servidor (padrao historic Monitor2026! da .238;
+REM zabbix-senha.txt com "zabbix" = servidor oficial .94).
+set "ZBX_SENHA=Monitor2026!"
+if exist "%SCRIPT_DIR%zabbix-senha.txt" for /f "usebackq delims=" %%S in ("%SCRIPT_DIR%zabbix-senha.txt") do set "ZBX_SENHA=%%S"
+set "ZBX_SENHA=%ZBX_SENHA: =%"
 set "MSI_PATH=%SCRIPT_DIR%zabbix_agent2-7.0.31-windows-amd64-openssl.msi"
 set "MSI_URL=https://cdn.zabbix.com/zabbix/binaries/stable/7.0/7.0.31/zabbix_agent2-7.0.31-windows-amd64-openssl.msi"
 set "VBS_PATH=%SCRIPT_DIR%instalar-silencioso.vbs"
@@ -340,7 +345,7 @@ echo.
 echo  ============================================================
 echo   INSTALACAO CONCLUIDA!
 echo   Host: %COMPUTERNAME%  ^|  Servidor detectado: %ZBX_SERVER%
-echo   Zabbix:  http://%ZBX_SERVER%:8081  (Admin / Monitor2026!)
+echo   Zabbix:  http://%ZBX_SERVER%:8081  (Admin / %ZBX_SENHA%)
 echo   Inventario: http://%ZBX_SERVER%:%ZBX_PORT%  (admin / admin123)
 echo  ============================================================
 echo.
