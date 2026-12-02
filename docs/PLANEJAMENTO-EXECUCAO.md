@@ -242,6 +242,45 @@ GH_PAT=ghp_... scripts/push-com-pat.sh
 
 ---
 
+## 10.1 Estabilização da `.238` (oscilação de IP — RESOLVIDA)
+
+### Problema
+
+Após a migração, o app Node da `.238` continuou rodando e **regravava `data.json` com `192.168.0.238`**, enquanto a `.94` corrigia para `192.168.0.94`. Isso gerava commits concorrentes e o IP oscilava no inventário.
+
+### Solução aplicada na `.238`
+
+```powershell
+# como Administrador
+powershell -ExecutionPolicy Bypass -File scripts\estabilizar-238.ps1
+```
+
+O script:
+1. para o app Node na porta 5903 (o painel oficial é `.94:9909`);
+2. desabilita as tarefas `Inventario TI - Auto Start` e `InventarioTI-Vigia-Servidor` (senão elas reiniciam o app);
+3. mantém o **portproxy** `10051 → .94:10051` (os agentes continuam reportando ao Zabbix da `.94`);
+4. mantém `zbx-server` desligado (`restart=no`).
+
+Depois, sincronizar o git na `.238`:
+```bash
+git pull origin main   # traz o data.json com .94
+```
+
+> ⚠️ **Nunca** reiniciar o app na `.238` nem reabilitar essas tarefas — isso reintroduz a oscilação de IP.
+
+### Estado estável esperado
+
+| Item | Valor |
+|---|---|
+| `data.json` | `TERM-NOT-TI` = `192.168.0.94`, rev estável |
+| `.238:5903` | fechada (app parado) |
+| Tarefas Auto Start / Vigia | `Disabled` |
+| Portproxy | `192.168.0.238:10051 → 192.168.0.94:10051` |
+| `zbx-server` `.238` | `exited`, `restart=no` |
+| `.94:9909` | UP (painel oficial) |
+
+---
+
 ## 11. Resumo final
 
 1. ✅ GitHub sincronizado, 98 arquivos, credenciais fora do git.
@@ -250,4 +289,6 @@ GH_PAT=ghp_... scripts/push-com-pat.sh
 4. ✅ Zabbix server migrado para `.94` via portproxy; `.238` desligado com `restart=no`.
 5. ✅ `.94` consegue baixar/instalar Zabbix com script idempotente.
 6. ✅ Senhas definidas na seção 2.
-7. ⏳ Pendente: PAT para push dos commits locais da .94.
+7. ✅ Oscilação de IP resolvida: app da .238 parado e tarefas desabilitadas (`scripts/estabilizar-238.ps1`).
+8. ✅ Push concluído com PAT: `main` em `79ab6c8`, 0 ahead/0 behind, 43/43 testes.
+9. ⚠️ Regra operacional: **não reiniciar o app na .238** nem commitar `data.json` com `.238` — usar sempre o painel `.94:9909`.

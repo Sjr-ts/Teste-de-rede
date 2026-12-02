@@ -1,0 +1,49 @@
+# =============================================================================
+#  ESTABILIZA a .238 apos a migracao para a .94
+#  Uso (na maquina .238, como Administrador):
+#     powershell -ExecutionPolicy Bypass -File scripts\estabilizar-238.ps1
+#
+#  PROBLEMA RESOLVIDO:
+#  O app Node da .238 ficou rodando e regravava data.json com o IP .238,
+#  enquanto a .94 corrigia para .94 -> oscilacao de IP e conflito de commits.
+#
+#  O que faz:
+#    1) para o app Node na porta 5903 (o painel oficial e agora .94:9909)
+#    2) desabilita as 2 tarefas que reiniciam o app
+#    3) mantem o portproxy 10051 -> .94:10051 (os agentes continuam reportando)
+#    4) mantem zbx-server desligado (restart=no)
+#
+#  NAO afeta: Zabbix .94, dados do inventario no GitHub, instalador.
+# =============================================================================
+$ErrorActionPreference = 'Continue'
+$admin=(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if(-not $admin){ Write-Output 'ERRO: execute como Administrador'; exit 1 }
+
+Write-Output '=== Estabilizando .238 ==='
+
+$conns=Get-NetTCPConnection -LocalPort 5903 -State Listen -ErrorAction SilentlyContinue
+foreach($c in $conns){
+  $p=Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue
+  if($p -and $p.ProcessName -eq 'node'){
+    Stop-Process -Id $p.Id -Force
+    Write-Output ("  app Node parado (pid="+$p.Id+")")
+  }
+}
+Start-Sleep -Seconds 2
+Write-Output ('  5903 ainda ouvindo? '+[bool](Get-NetTCPConnection -LocalPort 5903 -State Listen -ErrorAction SilentlyContinue))
+
+foreach($nome in @('Inventario TI - Auto Start','InventarioTI-Vigia-Servidor')){
+  $t=Get-ScheduledTask -TaskName $nome -ErrorAction SilentlyContinue
+  if($t){
+    Disable-ScheduledTask -TaskName $nome -ErrorAction SilentlyContinue | Out-Null
+    Write-Output ("  tarefa '$nome' -> "+(Get-ScheduledTask -TaskName $nome).State)
+  } else { Write-Output ("  tarefa '$nome' ausente") }
+}
+
+Write-Output '=== Portproxy (deve continuar) ==='
+(netsh interface portproxy show all) | Where-Object { $_ -match '10051' } | ForEach-Object { Write-Output ('  '+$_) }
+
+Write-Output '=== Zabbix server local (deve estar exited/no) ==='
+Write-Output ('  status='+(docker inspect zbx-server --format '{{.State.Status}}' 2>$null)+' restart='+(docker inspect zbx-server --format '{{.HostConfig.RestartPolicy.Name}}' 2>$null))
+
+Write-Output '=== Concluido. Agora sincronize o git: git pull origin main ==='
