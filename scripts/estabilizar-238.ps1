@@ -32,9 +32,31 @@ foreach($c in $conns){
 Start-Sleep -Seconds 2
 Write-Output ('  5903 ainda ouvindo? '+[bool](Get-NetTCPConnection -LocalPort 5903 -State Listen -ErrorAction SilentlyContinue))
 
-foreach($nome in @('Inventario TI - Auto Start','InventarioTI-Vigia-Servidor')){
+# IMPORTANTE: varias tarefas do agente apontam para o SHARE
+#   \\192.168.0.5\data center\HsO Manut\ZABBIX AGENT\execução bat
+# e continuam reaplicando o IP .238 via auto-registro mesmo com o app local parado.
+# Por isso TODAS devem ser desabilitadas (e instancias ativas mortas).
+foreach($p in (Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'wscript|powershell' })){
+  $cl="$($p.CommandLine)"
+  if($cl -match 'EXECUTAR-AUTO-HEAL|EXECUTAR-BOOT|EXECUTAR-REDE|auto-heal\.ps1|instalar-silencioso|instalar-tudo'){
+    try { Stop-Process -Id $p.ProcessId -Force; Write-Output ("  processo parado pid="+$p.ProcessId) } catch {}
+  }
+}
+Start-Sleep -Seconds 1
+$nomes=@(
+  'Inventario TI - Auto Start',
+  'InventarioTI-Vigia-Servidor',
+  'ZabbixAgent-AutoHeal-Boot',
+  'ZabbixAgent-AutoHeal-5min',
+  'ZabbixAgent-AutoHeal-NetworkChange',
+  'ZabbixAgent-NetworkChange',
+  'ZabbixAgent-SilentInstall',
+  'ZabbixAgent-SilentLogon'
+)
+foreach($nome in $nomes){
   $t=Get-ScheduledTask -TaskName $nome -ErrorAction SilentlyContinue
   if($t){
+    try { Stop-ScheduledTask -TaskName $nome -ErrorAction SilentlyContinue } catch {}
     Disable-ScheduledTask -TaskName $nome -ErrorAction SilentlyContinue | Out-Null
     Write-Output ("  tarefa '$nome' -> "+(Get-ScheduledTask -TaskName $nome).State)
   } else { Write-Output ("  tarefa '$nome' ausente") }

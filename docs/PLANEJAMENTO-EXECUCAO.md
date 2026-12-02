@@ -257,9 +257,18 @@ powershell -ExecutionPolicy Bypass -File scripts\estabilizar-238.ps1
 
 O script:
 1. para o app Node na porta 5903 (o painel oficial é `.94:9909`);
-2. desabilita as tarefas `Inventario TI - Auto Start` e `InventarioTI-Vigia-Servidor` (senão elas reiniciam o app);
+2. **mata as instâncias ativas** de `wscript`/`powershell` das tarefas do agente e desabilita **todas as 8 tarefas**:
+   `Inventario TI - Auto Start`, `InventarioTI-Vigia-Servidor`, `ZabbixAgent-AutoHeal-Boot`,
+   `ZabbixAgent-AutoHeal-5min`, `ZabbixAgent-AutoHeal-NetworkChange`, `ZabbixAgent-NetworkChange`,
+   `ZabbixAgent-SilentInstall`, `ZabbixAgent-SilentLogon`;
 3. mantém o **portproxy** `10051 → .94:10051` (os agentes continuam reportando ao Zabbix da `.94`);
 4. mantém `zbx-server` desligado (`restart=no`).
+
+> 🔍 **Causa raiz descoberta na revisão final:** as tarefas do agente na `.238` apontavam para o **share**
+> `\\192.168.0.5\data center\HsO Manut\ZABBIX AGENT\execução bat\EXECUTAR-AUTO-HEAL.vbs`.
+> Mesmo com o app local parado, o auto-heal desse share reenviava `192.168.0.238` via
+> `/api/computadores/auto-registro` para a `.94`, reaplicando o IP antigo. Por isso foi preciso
+> matar as instâncias e desabilitar as tarefas do share também.
 
 Depois, sincronizar o git na `.238`:
 ```bash
@@ -274,7 +283,7 @@ git pull origin main   # traz o data.json com .94
 |---|---|
 | `data.json` | `TERM-NOT-TI` = `192.168.0.94`, rev estável |
 | `.238:5903` | fechada (app parado) |
-| Tarefas Auto Start / Vigia | `Disabled` |
+| Todas as 8 tarefas do agente/app | `Disabled` (inclusive as do share `.5`) |
 | Portproxy | `192.168.0.238:10051 → 192.168.0.94:10051` |
 | `zbx-server` `.238` | `exited`, `restart=no` |
 | `.94:9909` | UP (painel oficial) |
