@@ -224,10 +224,70 @@ O token `agt_...` gerado pelo app (`monitor/api-tokens.json`) **não** serve par
 
 ---
 
-## 9. Resumo executivo
+## 9. Migração do Zabbix server para a `.94` (portproxy)
+
+Para **não precisar de senha de administrador da `.108`**, o Zabbix foi migrado com redirecionamento de porta:
+
+```
+agente .108 ──active──▶ 192.168.0.238:10051 ──portproxy──▶ 192.168.0.94:10051
+                                                              (Zabbix server real)
+```
+
+### O que foi feito na `.238` (já aplicado)
+
+```powershell
+# 1) libera a porta 10051 (Zabbix server local)
+docker stop zbx-server
+
+# 2) redireciona 10051 para a .94 (execute como Administrador)
+netsh interface portproxy reset
+netsh interface portproxy add v4tov4 `
+  listenaddress=192.168.0.238 listenport=10051 `
+  connectaddress=192.168.0.94  connectport=10051
+netsh interface portproxy show all
+```
+
+> O `zbx-web` (8081) continua rodando na `.238` — só o `zbx-server` foi parado.
+
+### O que foi feito no Zabbix da `.94`
+
+- Interface do host `TERM-COMPRAS10` (id `10684`) corrigida para `192.168.0.108:10050`
+  (o portproxy faz NAT e o Zabbix via a origem `.238`; a interface precisa ser redefinida).
+- Ação de auto-registro (id `8`, 5 operações) e template `10351` já estavam corretos.
+
+### Validação
+
+```powershell
+# no Zabbix da .94, itens devem ter clock recente:
+#   system.cpu.util      -> 16.9
+#   vm.memory.util       -> 79.5
+#   agent.ping           -> 1
+#   perf_counter_en[...GPU Engine...] -> 0
+```
+
+### Trocar o app da `.94` para o Zabbix local (depois do pull do commit que corrige o cache)
+
+```powershell
+$u='http://192.168.0.94:9909'
+$sess=$null
+$null=Invoke-WebRequest -SessionVariable sess -Uri "$u/api/auth/login" -Method Post `
+  -ContentType 'application/json' -Body '{"username":"admin","senha":"admin123"}' -TimeoutSec 12
+$body='{"url":"http://127.0.0.1:8081/api_jsonrpc.php","usuario":"Admin","senha":"zabbix"}'
+Invoke-RestMethod -WebSession $sess -Uri "$u/api/zabbix/config" -Method Post `
+  -ContentType 'application/json' -Body $body -TimeoutSec 15
+```
+
+> ⚠️ Antes da correção do cache, o POST salvava mas o `zabbix-bridge` continuava usando a URL antiga até reiniciar. Agora `recarregarConfig()` invalida o cache na hora.
+
+Depois disso, o proxy `/zabbix-api` da `.238` não é mais necessário (pode ser mantido como fallback).
+
+---
+
+## 10. Resumo executivo
 
 1. ✅ Servidor oficial: **`.94:9909`**.
 2. ✅ Instalador aponta para `.94:9909` e instala **apenas o Zabbix Agent 2**.
-3. ✅ Painel da `.94` mostra CPU/RAM/GPU/disco do `TERM-COMPRAS10` via proxy.
-4. ✅ `Login Zabbix: falhou` no cliente é esperado e inofensivo; na `.94` foi corrigido.
-5. ⏳ Falta: push dos commits locais da `.94` (PAT) e, se quiser migração total, reconfigurar o agente da `.108` para `.94`.
+3. ✅ **Zabbix server migrado**: `.238:10051` redireciona para `.94:10051` (portproxy).
+4. ✅ Painel da `.94` mostra CPU/RAM/GPU/disco do `TERM-COMPRAS10` com dados **reais via Zabbix local**.
+5. ✅ `Login Zabbix: falhou` no cliente é esperado e inofensivo; na `.94` foi corrigido.
+6. ⏳ Falta: push dos commits locais da `.94` (PAT).

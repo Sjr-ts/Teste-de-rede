@@ -1271,6 +1271,9 @@ app.post('/api/zabbix/config', requireAdminApi, (req, res) => {
         const CONFIG_PATH = path.join(__dirname, 'monitor', 'zabbix-config.json');
         fs.writeFileSync(CONFIG_PATH, JSON.stringify(req.body, null, 2), 'utf8');
         monitor.recarregarConfig();
+        // O zabbix-bridge tem cache proprio: sem invalidar, a troca de URL/senha
+        // so surtia efeito depois de reiniciar o servidor.
+        require('./monitor/zabbix-bridge').recarregarConfig();
         res.json({ ok: true, nota: 'Configuracao atualizada' });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });

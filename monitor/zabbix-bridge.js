@@ -37,6 +37,11 @@ function saveConfig(cfg) {
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2));
 }
 
+/** Invalida o cache de configuracao (ex.: depois de POST /api/zabbix/config). */
+function recarregarConfig() {
+    configCache = null;
+}
+
 /**
  * Chamada generica a API JSON-RPC do Zabbix.
  */
@@ -1687,6 +1692,7 @@ module.exports = {
     getConfigStatus,
     loadConfig,
     saveConfig,
+    recarregarConfig,
     // IP adaptativo (Zabbix -> cadastro)
     listarHostsComIp,
     detectarMudancasIp,
