@@ -28,7 +28,7 @@ Tudo que é preciso estar na pasta (ela inteira):
 | `gravar-config.ps1` | Grava `zabbix_agent2.conf` + script `inv-meta.ps1` (IP adaptativo) |
 | `detect-server.ps1` | Detecta o IP do servidor (server-ip.txt → scan PARALELO de toda a sub-rede → 127.0.0.1) |
 | `server-ip.txt` | **Pré-configurado:** `192.168.0.94`. Fixa o IP do servidor (mude aqui se o servidor mudar) |
-| `server-port.txt` | **Pré-configurado:** `9909`. Fixa a porta do painel (padrão histórico `5903`) |
+| `server-port.txt` | **Pré-configurado:** `4598`. Fixa a porta do painel (padrão histórico `5903`) |
 | `auto-heal.ps1` | Mantém agente vivo (boot + a cada 5 min) |
 | `CRIAR-ATALHOS.ps1` | Recria os atalhos na Área de Trabalho |
 | `instalar-silencioso.vbs` | Janela oculta para a tarefa agendada no boot/logon |
@@ -78,7 +78,7 @@ O instalador **detecta sozinho** o IP do servidor:
 3. **Scan paralelo de toda a sub-rede** (254 IPs simultâneos na porta de `server-port.txt`, padrão `5903`, espera global de 2s) e confirma com `/actuator/health` = 200 — só devolve IP que responde **UP**
 4. Fallback: `127.0.0.1`
 
-> **Destino oficial (já fixo):** `server-ip.txt` = `192.168.0.94` e `server-port.txt` = `9909` vêm dentro da pasta e são a **primeira prioridade** de todos os scripts. Isso impede que o instalador descubra o servidor antigo (`192.168.0.238:5903`) por scan. Se o servidor mudar, edite **esses dois arquivos** — não é preciso mudar nenhum `.ps1`/`.bat`. O `Server=`/`ServerActive=` do agente continua recebendo **apenas o IP** (a porta 10051 do Zabbix é separada).
+> **Destino oficial (já fixo):** `server-ip.txt` = `192.168.0.94` e `server-port.txt` = `4598` vêm dentro da pasta e são a **primeira prioridade** de todos os scripts. Isso impede que o instalador descubra o servidor antigo (`192.168.0.238:5903`) por scan. Se o servidor mudar, edite **esses dois arquivos** — não é preciso mudar nenhum `.ps1`/`.bat`. O `Server=`/`ServerActive=` do agente continua recebendo **apenas o IP** (a porta 10051 do Zabbix é separada).
 
 > **Por que paralelo:** a versão antiga testava a faixa `192.168.0.100-129` um IP por vez (timeout de 1s cada). Se o servidor estava fora da faixa (ex.: `.238`), o cliente apontava para `127.0.0.1` — o agente falava com ele mesmo e **nenhum dado chegava ao servidor**. Com o scan paralelo isso não acontece mais: qualquer IP da sub-rede é encontrado em ~2s.
 

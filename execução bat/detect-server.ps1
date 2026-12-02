@@ -21,7 +21,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 $dir = Split-Path -Parent $PSCommandPath
 
 # Porta do painel: padrão 5903. Se existir server-port.txt ao lado, usa o valor dele
-# (ex.: 9909, quando o servidor oficial roda em 192.168.0.94:9909).
+# (ex.: 4598, quando o servidor oficial roda em 192.168.0.94:4598).
 $porta = 5903
 $portFile = Join-Path $dir 'server-port.txt'
 if (Test-Path -LiteralPath $portFile) {

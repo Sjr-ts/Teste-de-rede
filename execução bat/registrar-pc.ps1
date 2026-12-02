@@ -9,7 +9,7 @@ $dir = $PSScriptRoot
 if (-not $dir) { $dir = Split-Path -Parent $MyInvocation.MyCommand.Path }
 $log = Join-Path $env:TEMP 'zabbix-registro-pc.log'
 
-# Porta do painel (padrão 5903; server-port.txt permite 9909 no servidor .94)
+# Porta do painel (padrão 5903; server-port.txt permite 4598 no servidor .94)
 $portaPainel = 5903
 $pf = Join-Path $dir 'server-port.txt'
 if (Test-Path -LiteralPath $pf) {

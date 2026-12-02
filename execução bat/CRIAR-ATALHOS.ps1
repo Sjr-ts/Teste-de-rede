@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $dir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $desktop = [Environment]::GetFolderPath('Desktop')
 
-# Porta do painel (padrão 5903; server-port.txt permite 9909 no servidor .94)
+# Porta do painel (padrão 5903; server-port.txt permite 4598 no servidor .94)
 $portaPainel = 5903
 $pf = Join-Path $dir 'server-port.txt'
 if (Test-Path -LiteralPath $pf) {

@@ -1,5 +1,5 @@
 # =============================================================================
-# Iniciar/Reiniciar o servidor do Inventario TI (porta 5903)
+# Iniciar/Reiniciar o servidor do Inventario TI (porta configuravel; padrao 4598)
 #
 # Uso:  powershell -ExecutionPolicy Bypass -File iniciar-servidor.ps1
 #
@@ -26,17 +26,23 @@ function Log([string]$msg) {
 
 Log '=== iniciar-servidor ==='
 
-# 1) Para qualquer node antigo escutando a 5903 (e o amostrador orfao dele)
-$antigos = Get-NetTCPConnection -LocalPort 5903 -State Listen -ErrorAction SilentlyContinue |
+$porta = 4598
+if ($env:PORT -and "$env:PORT".Trim() -match '^\d{1,5}$') { $porta = [int]("$env:PORT".Trim()) }
+$pf = Join-Path $dir 'server-port.txt'
+if (Test-Path -LiteralPath $pf) {
+    $pv = (Get-Content -LiteralPath $pf -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($pv -and "$pv".Trim() -match '^\d{1,5}$') { $porta = [int]("$pv".Trim()) }
+}
+
+$antigos = Get-NetTCPConnection -LocalPort $porta -State Listen -ErrorAction SilentlyContinue |
            Select-Object -ExpandProperty OwningProcess -Unique
 foreach ($p in $antigos) {
-    Log "Encerrando processo antigo PID $p na porta 5903..."
+    Log "Encerrando processo antigo PID $p na porta $porta..."
     Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
 }
 Start-Sleep -Seconds 1
 
-# 2) Sobe o servidor de forma desanexada, com saida em ARQUIVO
-#    (-WindowStyle Hidden + redirect: a janela de console some e nada bloqueia)
+$env:PORT = "$porta"
 Start-Process -FilePath "node" `
     -ArgumentList "server.cjs" `
     -WorkingDirectory $dir `
@@ -46,11 +52,9 @@ Start-Process -FilePath "node" `
 
 Start-Sleep -Seconds 3
 
-# 3) Confere se responde (sempre por loopback: IP fixo da LAN muda com DHCP e
-#    gerava falso negativo mesmo com o servidor no ar)
 try {
-    $h = Invoke-RestMethod -Uri "http://127.0.0.1:5903/actuator/health" -TimeoutSec 8
-    Log "SERVIDOR OK -> http://127.0.0.1:5903  (status: $($h.status))"
+    $h = Invoke-RestMethod -Uri "http://127.0.0.1:$porta/actuator/health" -TimeoutSec 8
+    Log "SERVIDOR OK -> http://127.0.0.1:$porta  (status: $($h.status))"
 } catch {
     Log "Falha ao responder. Veja server.err.log"
     try { Get-Content $err -Tail 20 | ForEach-Object { Log ('  err> ' + $_) } } catch { }

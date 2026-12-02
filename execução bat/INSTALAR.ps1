@@ -24,7 +24,7 @@ $ErrorActionPreference = 'Continue'
 $scriptDir = Split-Path -Parent $PSCommandPath
 $logPath = Join-Path $scriptDir 'instalar.log'
 
-# Porta do painel (padrão 5903; server-port.txt permite 9909)
+# Porta do painel (padrão 5903; server-port.txt permite 4598)
 $portaPainel = 5903
 $pf = Join-Path $scriptDir 'server-port.txt'
 if (Test-Path -LiteralPath $pf) {

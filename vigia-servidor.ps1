@@ -15,7 +15,7 @@ $lg        = Join-Path $dir 'vigia.log'
 $estadoF   = Join-Path $dir 'vigia-estado.txt'
 $ultimaF   = Join-Path $dir 'vigia-ultima-restart.txt'
 # Porta do painel: server-port.txt NA RAIZ do projeto, se existir (padrão 5903).
-# IMPORTANTE: NAO ler a pasta do instalador. O server-port.txt de la (9909) e
+# IMPORTANTE: NAO ler a pasta do instalador. O server-port.txt de la (4598) e
 # destino dos AGENTES clientes; usá-lo aqui faria o vigia da maquina servidora
 # (que roda em 5903) achar que o painel caiu e reiniciá-lo em loop.
 $porta     = 5903

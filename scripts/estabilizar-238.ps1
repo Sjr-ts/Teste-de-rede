@@ -8,7 +8,7 @@
 #  enquanto a .94 corrigia para .94 -> oscilacao de IP e conflito de commits.
 #
 #  O que faz:
-#    1) para o app Node na porta 5903 (o painel oficial e agora .94:9909)
+#    1) para o app Node na porta 5903 (o painel oficial e agora .94:4598)
 #    2) desabilita as 2 tarefas que reiniciam o app
 #    3) mantem o portproxy 10051 -> .94:10051 (os agentes continuam reportando)
 #    4) mantem zbx-server desligado (restart=no)

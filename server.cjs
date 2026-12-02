@@ -1279,7 +1279,7 @@ app.post('/api/zabbix/config', requireAdminApi, (req, res) => {
 });
 
 // ---- Proxy Zabbix API (porta 5903) ----
-// Permite que outras maquinas (ex.: servidor .94:9909) consultem o Zabbix
+// Permite que outras maquinas (ex.: servidor .94:4598) consultem o Zabbix
 // deste servidor via porta 5903, que ja e acessivel na LAN. Resolve o caso
 // em que a porta 8081 nao e alcancavel a partir de outra maquina.
 // Rota FORA de /api para nao exigir sessao do app (Zabbix tem auth propria).

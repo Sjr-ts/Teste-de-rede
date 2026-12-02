@@ -2,7 +2,7 @@
 
 > **Para:** outro OpenCode (máquina `.94`) e operador de TI.
 > **Objetivo:** validar que o instalador `.bat` funciona de ponta a ponta no ambiente final.
-> **Servidor oficial:** `192.168.0.94:9909` · **Zabbix:** `127.0.0.1:8081` (senha `zabbix`)
+> **Servidor oficial:** `192.168.0.94:4598` · **Zabbix:** `127.0.0.1:8081` (senha `zabbix`)
 > Atualizado em 02/12/2026.
 
 ---
@@ -12,7 +12,7 @@
 | Item | Estado |
 |---|---|
 | GitHub `main` | `8d3f299`, 0 ahead / 0 behind, árvore limpa |
-| App `.94:9909` | UP — painel oficial |
+| App `.94:4598` | UP — painel oficial |
 | Zabbix `.94` | 7.0.32, `zbx-server`/`zbx-web`/`zbx-postgres` Up |
 | Zabbix `.238` | `exited`, `restart=no` — desligado |
 | Portproxy `.238` | `10051 → .94:10051` ativo (agents antigos ainda chegam) |
@@ -24,7 +24,7 @@
 
 ## 1. ⚠️ REGRAS DE OURO (não violar)
 
-1. **Nunca** executar o instalador na máquina `.238` — o app dela está parado e o `data.json` está somente-leitura. O painel oficial é `.94:9909`.
+1. **Nunca** executar o instalador na máquina `.238` — o app dela está parado e o `data.json` está somente-leitura. O painel oficial é `.94:4598`.
 2. **Nunca** reabilitar as tarefas do agente na `.238` (`ZabbixAgent-*`) nem reiniciar o app lá — isso reaplica o IP `.238` e gera oscilação.
 3. **Nunca** rodar `docker compose -f docker-compose.zabbix.yml up -d` na `.238` — traria o `zbx-server` de volta e ocuparia a porta 10051.
 4. **Não** editar `data.json` manualmente na `.238`; se precisar destravar: `Set-ItemProperty data.json -Name IsReadOnly -Value $false`.
@@ -36,7 +36,7 @@
 
 | Sistema | Usuário | Senha |
 |---|---|---|
-| Painel Inventário TI (`.94:9909`) | `admin` | **`admin123`** |
+| Painel Inventário TI (`.94:4598`) | `admin` | **`admin123`** |
 | Zabbix na `.94` | `Admin` | **`zabbix`** |
 | PostgreSQL do Zabbix | `zabbix` | `ZbxTi2026!` |
 | Zabbix na `.238` (legado) | `Admin` | `Monitor2026!` |
@@ -57,14 +57,14 @@ Conferir os 3 arquivos de config do instalador:
 
 ```bash
 cat "execução bat/server-ip.txt"     # 192.168.0.94
-cat "execução bat/server-port.txt"   # 9909
+cat "execução bat/server-port.txt"   # 4598
 cat "execução bat/zabbix-senha.txt"  # zabbix
 ```
 
 Conferir o app e o Zabbix:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:9909/actuator/health        # UP
+Invoke-RestMethod http://127.0.0.1:4598/actuator/health        # UP
 $b='{"jsonrpc":"2.0","method":"apiinfo.version","id":1,"params":{}}'
 Invoke-RestMethod http://127.0.0.1:8081/api_jsonrpc.php -Method Post -ContentType 'application/json-rpc' -Body $b   # 7.0.32
 ```
@@ -72,7 +72,7 @@ Invoke-RestMethod http://127.0.0.1:8081/api_jsonrpc.php -Method Post -ContentTyp
 Conferir config do app apontando para o Zabbix local:
 
 ```powershell
-$u='http://127.0.0.1:9909'
+$u='http://127.0.0.1:4598'
 $sess=$null
 $null=Invoke-WebRequest -SessionVariable sess -Uri "$u/api/auth/login" -Method Post -ContentType 'application/json' -Body '{"username":"admin","senha":"admin123"}' -TimeoutSec 12
 Invoke-RestMethod -WebSession $sess -Uri "$u/api/zabbix/config" -TimeoutSec 15
@@ -106,7 +106,7 @@ CRIAR-ATALHOS.ps1
 auto-heal.ps1
 EXECUTAR-*.vbs
 server-ip.txt            = 192.168.0.94
-server-port.txt          = 9909
+server-port.txt          = 4598
 zabbix-senha.txt         = zabbix
 ```
 
@@ -134,8 +134,8 @@ detect-server.ps1        → 192.168.0.94        (por causa do server-ip.txt)
 download MSI (se faltar) → CDN Zabbix 7.0.31
 msiexec SERVER=192.168.0.94 /qn
 gravar-config.ps1        → Server/ServerActive/.94 + HostMetadata com IP real
-registrar-pc.ps1         → POST /api/computadores/auto-registro em .94:9909
-CRIAR-ATALHOS.ps1        → atalhos com :9909
+registrar-pc.ps1         → POST /api/computadores/auto-registro em .94:4598
+CRIAR-ATALHOS.ps1        → atalhos com :4598
 schtasks                 → 5 tarefas (boot, 5min, rede, vigia, silent)
 net start "Zabbix Agent 2"
 valida agent.ping
@@ -149,9 +149,9 @@ abre acesso-automatico.html
 A página `acesso-automatico.html` deve mostrar:
 
 ```
-› Servidor Inventário encontrado: 192.168.0.94:9909
+› Servidor Inventário encontrado: 192.168.0.94:4598
 › Login Inventário TI: OK
-› Login Zabbix: OK (9909 via proxy)   ← ou "falhou" se não houver proxy; inofensivo no cliente
+› Login Zabbix: OK (4598 via proxy)   ← ou "falhou" se não houver proxy; inofensivo no cliente
 › Painel Inventário TI aberto.
 › Painel Zabbix aberto.
 ```
@@ -200,7 +200,7 @@ Test-NetConnection 127.0.0.1 -Port 10050              # TcpTestSucceeded: True
 ### 7.3 Cadastro no inventário
 
 ```powershell
-$u='http://192.168.0.94:9909'
+$u='http://192.168.0.94:4598'
 $sess=$null
 $null=Invoke-WebRequest -SessionVariable sess -Uri "$u/api/auth/login" -Method Post -ContentType 'application/json' -Body '{"username":"admin","senha":"admin123"}' -TimeoutSec 12
 $d=Invoke-RestMethod -WebSession $sess -Uri "$u/api/data" -TimeoutSec 20
@@ -232,7 +232,7 @@ Invoke-RestMethod $api -Method Post -ContentType 'application/json-rpc' -Body $p
 
 ### 7.5 Painel
 
-Abrir `http://192.168.0.94:9909/index.html` → aba **Monitoramento** → o PC testado deve aparecer com CPU/RAM/GPU/disco e badge `ZABBIX`.
+Abrir `http://192.168.0.94:4598/index.html` → aba **Monitoramento** → o PC testado deve aparecer com CPU/RAM/GPU/disco e badge `ZABBIX`.
 
 ---
 
@@ -261,7 +261,7 @@ Get-Content "$env:TEMP\zabbix-registro-pc.log" -Tail 20
 |---|---|---|
 | `Login Zabbix: falhou` no cliente | sem Zabbix local no PC | ignorar (esperado) |
 | Instalador não acha servidor | faltam `server-ip.txt`/`server-port.txt` | copiar pasta inteira |
-| URL `http://ip:9909   /...` | espaço no `server-port.txt` | já sanitizado no `.bat` |
+| URL `http://ip:4598   /...` | espaço no `server-port.txt` | já sanitizado no `.bat` |
 | `Server=127.0.0.1` no conf | detect-server caiu no fallback | conferir `server-ip.txt` |
 | MSI falha (1603) | `SERVER=` vazio ou download corrompido | ver `%TEMP%\zabbix_msi.log`; apagar MSI e rerodar |
 | `agent.ping` não responde | serviço não subiu | `net start "Zabbix Agent 2"`; ver log do agente |
@@ -274,7 +274,7 @@ Get-Content "$env:TEMP\zabbix-registro-pc.log" -Tail 20
 
 ## 10. Limpeza após o teste (se quiser remover o PC teste)
 
-1. No painel `.94:9909` → aba **Computadores** → excluir o registro do PC teste (isso grava `data.json` na `.94` — correto).
+1. No painel `.94:4598` → aba **Computadores** → excluir o registro do PC teste (isso grava `data.json` na `.94` — correto).
 2. No Zabbix `.94` → **Configuration → Hosts** → remover o host do PC teste (opcional).
 3. No PC cliente → desinstalar o agente se desejar:
    ```
@@ -288,9 +288,9 @@ Get-Content "$env:TEMP\zabbix-registro-pc.log" -Tail 20
 
 ## 11. Resumo para repassar (copiar e colar)
 
-> Ambiente oficial: painel `http://192.168.0.94:9909` (admin/admin123), Zabbix local `Admin/zabbix`.
+> Ambiente oficial: painel `http://192.168.0.94:4598` (admin/admin123), Zabbix local `Admin/zabbix`.
 > Fazer `git pull origin main` na .94, `npm test` (43/43), conferir `server-ip.txt=192.168.0.94`,
-> `server-port.txt=9909`, `zabbix-senha.txt=zabbix` e `zabbix-config.json` apontando para
+> `server-port.txt=4598`, `zabbix-senha.txt=zabbix` e `zabbix-config.json` apontando para
 > `http://127.0.0.1:8081/api_jsonrpc.php`. Copiar a pasta `execução bat` inteira para um PC Windows
 > e rodar `INSTALAR-1-CLIQUE.vbs` (UAC uma vez). Validar: conf com `Server=ServerActive=192.168.0.94`,
 > `HostMetadata=inventario-ti <IP>`, serviço Running, PC cadastrado no painel e itens com `clock`

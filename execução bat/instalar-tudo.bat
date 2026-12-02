@@ -47,7 +47,7 @@ set "ZBX_CONF_DIR=C:\Program Files\Zabbix Agent 2"
 set "ZBX_EXE=%ZBX_CONF_DIR%\zabbix_agent2.exe"
 set "SCRIPT_DIR=%~dp0"
 set "ZBX_SCRIPT_DIR=%SCRIPT_DIR%"
-REM Porta do painel: padrão 5903. server-port.txt permite 9909 (servidor .94).
+REM Porta do painel: padrão 5903. server-port.txt permite 4598 (servidor .94).
 set "ZBX_PORT=5903"
 if exist "%SCRIPT_DIR%server-port.txt" for /f "usebackq delims=" %%P in ("%SCRIPT_DIR%server-port.txt") do set "ZBX_PORT=%%P"
 REM remove espacos (inclusive finais) para nao quebrar a URL http://IP:PORTA/...

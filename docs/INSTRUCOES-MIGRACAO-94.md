@@ -1,4 +1,4 @@
-# Instruções definitivas — servidor oficial `192.168.0.94:9909`
+# Instruções definitivas — servidor oficial `192.168.0.94:4598`
 
 > **Propósito:** documento único para quem for operar/migrar a aplicação e o Zabbix.
 > Contém diagnóstico, correções aplicadas, passo a passo, validação e histórico.
@@ -11,7 +11,7 @@
 | Endereço | O que é | Estado |
 |---|---|---|
 | `192.168.0.238:5903` | Servidor **antigo** (máquina do desenvolvedor). App Node + Zabbix Docker (8081/10051). | ✅ Continua rodando; **não foi desligado** |
-| `192.168.0.94:9909` | **Servidor oficial** (máquina `transobra`, Linux). App Node. | ✅ Rodando, com o mesmo código |
+| `192.168.0.94:4598` | **Servidor oficial** (máquina `transobra`, Linux). App Node. | ✅ Rodando, com o mesmo código |
 | `192.168.0.94:8081` | Zabbix local da `.94` (7.0.32, senha `zabbix`). | ⚠️ Não coleta do `.108` (agente aponta para `.238`) |
 | `192.168.0.108` | PC cliente `TERM-COMPRAS10`, agente Zabbix 2 na porta 10050. | ⚠️ `Server=`/`ServerActive=192.168.0.238` |
 | `192.168.0.238:5903/zabbix-api` | **Proxy JSON-RPC** adicionado ao app da `.238`. | ✅ Encaminha para o Zabbix da `.238` |
@@ -42,13 +42,13 @@ const PORTA_INV = 5903, PORTA_ZBX = 8081;
 const CRED = { inv:{u:'admin',s:'admin123'}, zbx:{u:'Admin',s:'Monitor2026!'} };
 ```
 
-Na `.94`, o painel está na **9909** e o Zabbix é remoto (proxy), com senha **`zabbix`** no Zabbix local ou **`Monitor2026!`** no proxy. Por isso o auto-login falhava, embora os painéis abrissem normalmente.
+Na `.94`, o painel está na **4598** e o Zabbix é remoto (proxy), com senha **`zabbix`** no Zabbix local ou **`Monitor2026!`** no proxy. Por isso o auto-login falhava, embora os painéis abrissem normalmente.
 
 ### Correção aplicada (commit pendente na `.94`)
 
 `acesso-automatico.html` agora:
 
-- usa a **porta atual** quando aberto via HTTP (5903 ou 9909) e tenta `[9909, 5903]` quando aberto como `file://`;
+- usa a **porta atual** quando aberto via HTTP (5903 ou 4598) e tenta `[4598, 5903]` quando aberto como `file://`;
 - tenta Zabbix **local (8081)** e, se falhar, o **proxy `/zabbix-api`** na porta do painel;
 - para o proxy tenta `Monitor2026!` e depois `zabbix`; para o local tenta `zabbix` e depois `Monitor2026!`;
 - não marca mais "falhou" quando o Zabbix está disponível só via proxy.
@@ -77,7 +77,7 @@ A pasta `execução bat` contém os arquivos fixos:
 
 ```
 server-ip.txt    → 192.168.0.94
-server-port.txt  → 9909
+server-port.txt  → 4598
 ```
 
 Eles são a **primeira prioridade** em `detect-server.ps1`, `gravar-config.ps1`, `registrar-pc.ps1`, `auto-heal.ps1`, `CRIAR-ATALHOS.ps1` e `instalar-tudo.bat`. Isso impede que o instalador descubra o servidor antigo `.238:5903` por scan.
@@ -217,7 +217,7 @@ O token `agt_...` gerado pelo app (`monitor/api-tokens.json`) **não** serve par
 | `0d0ecd9` | Nomes de CPU/GPU via `wmi.get` no template e no painel |
 | `904f216` | Porta do painel configurável via `server-port.txt` |
 | `52ed6ec` | Auditoria do instalador (parser de porta, robustez) |
-| `bfa0073` | Fixa `server-ip.txt=192.168.0.94` e `server-port.txt=9909` |
+| `bfa0073` | Fixa `server-ip.txt=192.168.0.94` e `server-port.txt=4598` |
 | `4a10871` | Vigia não lê `server-port.txt` do instalador (evita loop) |
 | `5e2c806` | Proxy Zabbix API na porta 5903 (`/zabbix-api`) |
 | **pendente** | Correção do `acesso-automatico.html` + CORS no proxy |
@@ -268,7 +268,7 @@ netsh interface portproxy show all
 ### Trocar o app da `.94` para o Zabbix local (depois do pull do commit que corrige o cache)
 
 ```powershell
-$u='http://192.168.0.94:9909'
+$u='http://192.168.0.94:4598'
 $sess=$null
 $null=Invoke-WebRequest -SessionVariable sess -Uri "$u/api/auth/login" -Method Post `
   -ContentType 'application/json' -Body '{"username":"admin","senha":"admin123"}' -TimeoutSec 12
@@ -325,8 +325,8 @@ O script é **idempotente**: verifica Docker + compose, faz `docker compose pull
 
 ## 10. Resumo executivo
 
-1. ✅ Servidor oficial: **`.94:9909`**.
-2. ✅ Instalador aponta para `.94:9909` e instala **apenas o Zabbix Agent 2**.
+1. ✅ Servidor oficial: **`.94:4598`**.
+2. ✅ Instalador aponta para `.94:4598` e instala **apenas o Zabbix Agent 2**.
 3. ✅ **Zabbix server migrado**: `.238:10051` redireciona para `.94:10051` (portproxy).
 4. ✅ Painel da `.94` mostra CPU/RAM/GPU/disco do `TERM-COMPRAS10` com dados **reais via Zabbix local**.
 5. ✅ `Login Zabbix: falhou` no cliente é esperado e inofensivo; na `.94` foi corrigido.

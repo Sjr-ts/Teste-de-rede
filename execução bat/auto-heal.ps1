@@ -14,7 +14,7 @@ $confDir = 'C:\Program Files\Zabbix Agent 2'
 $conf = Join-Path $confDir 'zabbix_agent2.conf'
 $serviceName = 'Zabbix Agent 2'
 
-# Porta do painel (padrão 5903; server-port.txt permite 9909 no servidor .94)
+# Porta do painel (padrão 5903; server-port.txt permite 4598 no servidor .94)
 $portaPainel = 5903
 $baseDir = if ($PSScriptRoot) { $PSScriptRoot } elseif ($PSCommandPath) { Split-Path $PSCommandPath -Parent } else { Split-Path $MyInvocation.MyCommand.Path -Parent }
 $pf = Join-Path $baseDir 'server-port.txt'

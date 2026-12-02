@@ -67,10 +67,10 @@ function ipLocalWebRtc() {
   });
 }
 // Porta do painel: se a pagina foi aberta via HTTP, usa a porta atual (serve
-// tanto em 5903 quanto em 9909 — o servidor oficial agora e .94:9909).
-// Se aberta como arquivo solto (file://), tenta 9909 e depois 5903.
-const PORTA_INV = (location.protocol === 'http:' && location.port) ? Number(location.port) : 9909;
-const PORTAS_INV = PORTA_INV === 9909 ? [9909, 5903] : [PORTA_INV, 9909, 5903];
+// tanto em 5903 quanto em 4598 — o servidor oficial agora e .94:4598).
+// Se aberta como arquivo solto (file://), tenta 4598 e depois 5903.
+const PORTA_INV = (location.protocol === 'http:' && location.port) ? Number(location.port) : 4598;
+const PORTAS_INV = PORTA_INV === 4598 ? [4598, 5903] : [PORTA_INV, 4598, 5903];
 const PORTA_ZBX = 8081;
 const det = document.getElementById('detalhes');
 const status = document.getElementById('status');
