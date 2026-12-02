@@ -1282,7 +1282,16 @@ app.post('/api/zabbix/config', requireAdminApi, (req, res) => {
 // Rota FORA de /api para nao exigir sessao do app (Zabbix tem auth propria).
 // Usa express.raw() para capturar o body bruto (application/json-rpc nao e
 // parseado pelo express.json() padrao).
+app.options('/zabbix-api', (req, res) => {
+    res.set({
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type'
+    });
+    res.status(204).end();
+});
 app.post('/zabbix-api', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
+    res.set('Access-Control-Allow-Origin', '*');
     const body = (Buffer.isBuffer(req.body) ? req.body.toString('utf8') : JSON.stringify(req.body || {}));
     // Usa o IP LAN (nao 127.0.0.1) porque o wslrelay ocupa 127.0.0.1:8081
     // e interceptaria a chamada ao Zabbix (Docker publica em 0.0.0.0:8081).

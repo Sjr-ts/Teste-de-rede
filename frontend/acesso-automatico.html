@@ -66,7 +66,12 @@ function ipLocalWebRtc() {
     } catch (e) { resolve(null); }
   });
 }
-const PORTA_INV = 5903, PORTA_ZBX = 8081;
+// Porta do painel: se a pagina foi aberta via HTTP, usa a porta atual (serve
+// tanto em 5903 quanto em 9909 — o servidor oficial agora e .94:9909).
+// Se aberta como arquivo solto (file://), tenta 9909 e depois 5903.
+const PORTA_INV = (location.protocol === 'http:' && location.port) ? Number(location.port) : 9909;
+const PORTAS_INV = PORTA_INV === 9909 ? [9909, 5903] : [PORTA_INV, 9909, 5903];
+const PORTA_ZBX = 8081;
 const det = document.getElementById('detalhes');
 const status = document.getElementById('status');
 function log(m, cls) {
@@ -82,48 +87,60 @@ async function testar(ip, porta, caminho) {
   return false;
 }
 async function testarZabbix(ip) {
-  // O Zabbix NAO tem /actuator/health (devolve 404 -> sempre "nao encontrado",
-  // bug corrigido em 25/11/2026). Qualquer resposta HTTP legivel na porta 8081
-  // (200/412/404) prova que ha um servidor Zabbix/nginx respondendo.
-  // CORS: /api_jsonrpc.php devolve Access-Control-Allow-Origin: *.
-  try {
-    const r = await fetch('http://' + ip + ':' + PORTA_ZBX + '/api_jsonrpc.php',
-      { signal: AbortSignal.timeout(800) });
-    return r.status > 0;
-  } catch (e) { return false; }
+  // Tenta, em ordem:
+  //   1) Zabbix LOCAL na porta 8081 (/api_jsonrpc.php)
+  //   2) PROXY Zabbix na porta do painel (/zabbix-api) — serve quando o
+  //      servidor nao tem Zabbix local (ex.: .94 usa o Zabbix da .238 via proxy).
+  // Qualquer resposta HTTP legivel (200/412/404) prova que ha um servidor.
+  const tentativas = [
+    { porta: PORTA_ZBX, caminho: '/api_jsonrpc.php' },
+    ...PORTAS_INV.map(porta => ({ porta, caminho: '/zabbix-api' }))
+  ];
+  for (const t of tentativas) {
+    try {
+      const r = await fetch('http://' + ip + ':' + t.porta + t.caminho,
+        { signal: AbortSignal.timeout(800) });
+      if (r.status > 0) return { ip, porta: t.porta, caminho: t.caminho };
+    } catch (e) { /* tenta proxima */ }
+  }
+  return null;
 }
 async function acharServidor() {
   // 1) CAMINHO RAPIDO: o instalador abre esta pagina ja no IP do servidor
   //    (location.hostname), entao nao ha motivo para varrer 254 IPs antes.
   for (const ip of [...new Set(HOSTS_BASE.filter(Boolean))]) {
-    if (await testar(ip, PORTA_INV)) {
-      log('Servidor Inventário encontrado: <code>' + ip + '</code>', 'ok');
-      return ip;
+    for (const porta of PORTAS_INV) {
+      if (await testar(ip, porta)) {
+        log('Servidor Inventário encontrado: <code>' + ip + ':' + porta + '</code>', 'ok');
+        return { ip, porta };
+      }
     }
   }
   // 2) FALLBACK: arquivo solto (file://) ou servidor em outro IP da rede.
-  //    Descobre o IP real e varre a SUB-REDE INTEIRA em paralelo, igual ao
-  //    detect-server.ps1. Nada de faixa fixa .100-.129: servidor em .238.
   const ipLocal = await ipLocalWebRtc();
   const rede = redeDe(ipLocal) || redeDe(location.hostname) || '192.168.0.';
   const testes = [];
-  for (let i = 1; i <= 254; i++) testes.push((async ip => (await testar(ip, PORTA_INV)) ? ip : null)(rede + i));
+  for (let i = 1; i <= 254; i++) testes.push((async ip => {
+    for (const porta of PORTAS_INV) if (await testar(ip, porta)) return { ip, porta };
+    return null;
+  })(rede + i));
   const resultados = await Promise.all(testes);
   const encontrados = resultados.filter(Boolean);
-  for (const ip of encontrados) log('Servidor Inventário encontrado: <code>' + ip + '</code>', 'ok');
+  for (const s of encontrados) log('Servidor Inventário encontrado: <code>' + s.ip + ':' + s.porta + '</code>', 'ok');
   return encontrados[0] || null;
 }
 (async () => {
-  const ip = await acharServidor();
-  if (!ip) {
+  const srv = await acharServidor();
+  if (!srv) {
     status.className = 'err';
     status.textContent = 'Servidor não encontrado na rede. Verifique se ele está ligado e na mesma rede.';
     log('Dica: o instalador do agente funciona mesmo sem o painel — rode o INSTALAR-1-CLIQUE.vbs.', 'warn');
     return;
   }
-  const base = 'http://' + ip + ':' + PORTA_INV;
+  const ip = srv.ip;
+  const base = 'http://' + ip + ':' + srv.porta;
   status.className = 'ok';
-  status.textContent = '✅ Servidor encontrado em ' + ip;
+  status.textContent = '✅ Servidor encontrado em ' + ip + ':' + srv.porta;
 
   // 1) login automático no inventário
   try {
@@ -134,31 +151,45 @@ async function acharServidor() {
     log('Login Inventário TI: ' + (r.ok ? '<span class="ok">OK</span>' : '<span class="err">falhou ' + r.status + '</span>'));
   } catch (e) { log('Login Inventário: ' + e.message, 'err'); }
 
-  // 2) Zabbix (pode estar em outra porta/IP)
-  let ipZbx = null;
-  for (const h of [ip, '127.0.0.1', location.hostname]) {
-    if (h && await testarZabbix(h)) { ipZbx = h; break; }
-  }
-  if (ipZbx) {
-    try {
-      const zr = await fetch('http://' + ipZbx + ':' + PORTA_ZBX + '/api_jsonrpc.php', {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({jsonrpc:'2.0', method:'user.login',
-          params:{username:CRED.zbx.u, password:CRED.zbx.s}, id:1})
-      });
-      const zj = await zr.json();
-      log('Login Zabbix: ' + (zj.result ? '<span class="ok">OK</span>' : '<span class="err">falhou</span>'));
-    } catch (e) { log('Zabbix: ' + e.message, 'err'); }
+  // 2) Zabbix: tenta LOCAL (8081) e, se falhar, o PROXY (/zabbix-api) na
+  //    porta do painel. Tenta as senhas conhecidas de cada instancia.
+  const z = await testarZabbix(ip);
+  if (z) {
+    const url = 'http://' + z.ip + ':' + z.porta + z.caminho;
+    const senhas = z.porta === PORTA_ZBX ? ['zabbix', 'Monitor2026!'] : ['Monitor2026!', 'zabbix'];
+    let entrou = false;
+    for (const senha of senhas) {
+      try {
+        const zr = await fetch(url, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({jsonrpc:'2.0', method:'user.login',
+            params:{username:CRED.zbx.u, password:senha}, id:1})
+        });
+        const zj = await zr.json();
+        if (zj.result) {
+          entrou = true;
+          log('Login Zabbix: <span class="ok">OK</span> (' + z.porta + (z.caminho === '/zabbix-api' ? ' via proxy' : '') + ')');
+          break;
+        }
+      } catch (e) { /* tenta proxima senha */ }
+    }
+    if (!entrou) log('Login Zabbix: <span class="err">falhou</span> (credenciais nao conferem)', 'err');
   } else {
-    log('Zabbix (porta ' + PORTA_ZBX + ') não encontrado — verifique o Docker.', 'warn');
+    log('Zabbix não encontrado (8081/proxy) — verifique o Docker ou o proxy.', 'warn');
   }
 
   // 3) abre os painéis
   window.open(base + '/index.html', '_blank');
   log('Painel Inventário TI aberto.', 'ok');
-  if (ipZbx) {
-    window.open('http://' + ipZbx + ':' + PORTA_ZBX + '/', '_blank');
-    log('Painel Zabbix aberto.', 'ok');
+  if (z) {
+    // Zabbix local abre na 8081; proxy nao tem UI — abre o painel do Zabbix
+    // via proxy apenas se a maquina tiver Zabbix local (porta 8081).
+    if (z.porta === PORTA_ZBX) {
+      window.open('http://' + z.ip + ':' + PORTA_ZBX + '/', '_blank');
+      log('Painel Zabbix aberto.', 'ok');
+    } else {
+      log('Zabbix via proxy (sem UI local) — use o Painel do Zabbix da maquina servidora.', 'warn');
+    }
   }
 })();
 </script>
