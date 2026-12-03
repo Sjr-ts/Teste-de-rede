@@ -47,12 +47,15 @@ function call(method, params, auth) {
         output: ['itemid', 'key_', 'delay'], hostids: [tid], limit: 500
     }, token);
     const itens = todos.filter(i =>
-        i.key_.includes('Win32_Processor') || i.key_.includes('Win32_VideoController'));
+        i.key_.includes('Win32_Processor') || i.key_.includes('Win32_VideoController')).map(i => ({ ...i, alvo: DELAY }));
+    const tempoReal = todos.filter(i => [
+        'system.cpu.util', 'vm.memory.util', 'vm.memory.size[used]', 'vm.memory.size[total]'
+    ].includes(i.key_)).map(i => ({ ...i, alvo: '1s' }));
     let alterados = 0;
-    for (const item of itens) {
-        if (item.delay === DELAY) continue;
-        await call('item.update', { itemid: item.itemid, delay: DELAY }, token);
+    for (const item of itens.concat(tempoReal)) {
+        if (item.delay === item.alvo) continue;
+        await call('item.update', { itemid: item.itemid, delay: item.alvo }, token);
         alterados++;
     }
-    console.log(JSON.stringify({ template: tid, itens: itens.length, delay: DELAY, alterados }));
+    console.log(JSON.stringify({ template: tid, modelos: itens.length, tempoReal: tempoReal.length, alterados }));
 })().catch(e => { console.error('ERRO:', e.message); process.exit(1); });

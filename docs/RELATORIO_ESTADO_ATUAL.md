@@ -82,7 +82,8 @@ Saída esperada do instalador no cliente:
 - `data.json` com `.108` + `.238`, sem `.94`.
 - Não rebaixar `ACESSIVEL` para `SEM_DADOS` quando o ping está fresco e o
   Zabbix não tem dados para aquele host.
-- Script idempotente para `delay=1m` nos itens de nome de CPU/GPU.
+- Script idempotente para `delay=1m` nos itens de nome de CPU/GPU e `delay=1s`
+  em CPU/RAM do template (antes médias de 1 minuto eram exibidas como "agora").
 
 ## 6. Como reproduzir a validação
 
@@ -96,6 +97,25 @@ curl -sS -c /tmp/c.txt -H 'Content-Type: application/json' \
 curl -sS -b /tmp/c.txt http://192.168.0.94:4598/api/monitor/painel
 node scripts/garantir-modelos-zabbix.cjs
 ```
+
+## 6.1 Investigação "os dados não parecem reais"
+
+Comparação ao vivo (API bruta do Zabbix × API do painel) confirmou que o painel
+**não inventa nem altera** os números: CPU/RAM/disco exibidos são exatamente
+`system.cpu.util`, `vm.memory.util` e `vfs.fs.dependent.size[C:,pused]` dos hosts
+`10684`/`10686`, com `lastclock` de segundos. Os agentes se identificam como
+`TERM-COMPRAS10` e `TERM-NOT-TI` (`agent.hostname`, `system.uname` Windows).
+
+O que explicava a diferença perceptível na prática:
+
+- `system.cpu.util` e `vm.memory.util` estavam com `delay=1m` no template: o
+  painel dizia "agora", mas mostrava média do último minuto. Ajustado para `1s`
+  em CPU, RAM e itens base de memória; o histórico passou a registrar valores
+  segundo a segundo.
+- O item de GPU é `perf_counter_en["\GPU Engine(*)\Utilization Percentage"]`.
+  Ele retorna `0` com `clock` recente e `state=0`; quando a GPU está ociosa ou o
+  contador não expõe instâncias, o valor real do agente é `0`. Não é valor
+  injetado pelo painel.
 
 ## 7. Observações operacionais
 

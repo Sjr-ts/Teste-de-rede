@@ -310,5 +310,8 @@ a primeira hora. Garante o intervalo correto (idempotente):
 node scripts/garantir-modelos-zabbix.cjs
 ```
 
-Saída esperada: `{"template":"10351","itens":2,"delay":"1m","alterados":0}` (ou `alterados>0`
-na primeira execução). Sobrescreva com `ZBX_API`, `ZBX_USER`, `ZBX_PASS` se necessário.
+O mesmo script também garante `delay=1s` em `system.cpu.util`, `vm.memory.util`,
+`vm.memory.size[used]` e `vm.memory.size[total]` — sem isso o painel mostra médias
+de 1 minuto rotuladas como "agora". Saída esperada:
+`{"template":"10351","modelos":2,"tempoReal":4,"alterados":0}` (`alterados>0` na
+primeira execução). Sobrescreva com `ZBX_API`, `ZBX_USER`, `ZBX_PASS` se necessário.
