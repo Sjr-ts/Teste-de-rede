@@ -1,0 +1,38 @@
+# PC2 — Registro completo dos avanços e correções
+
+Data: 03/12/2026. Servidor oficial: `192.168.0.94`. Painel: `http://192.168.0.94:4598/`. Repositório: `main` sincronizado com GitHub.
+
+## Estado atual
+
+- App UP na porta `4598`. `PORT=4598 node server.cjs` reinicia. Porta `9909` pertence a outra aplicação; não usar.
+- Login painel: `admin` / `admin123`.
+- Zabbix local: `http://127.0.0.1:8081`, `7.0.32`, `Admin` / `zabbix`, grupo `Inventario TI`, template `Windows by Zabbix agent active`, ação `8` com 5 operações.
+- `npm test`: 43/43. `npm audit`: 0 vulnerabilidades. `node --check` OK.
+- IP adaptativo mantido. Não quebrar.
+- `data.json` sincronizado.
+
+## CPU e GPU reais
+
+CPU `.238` estava `% Processor Time ~16%` mas Task Manager usa `% Processor Utility`. Adicionado item `perf_counter_en["\Processor Information(_Total)\% Processor Utility"]`, `1s`, preferido. `.238` CPU bate `% Processor Utility`, ex.: `29.7%`. `PercentProcessorTime` e `system.cpu.util` `avg1` ficam fallback. CPU/RAM `1s`. Antes havia `avg1`/`delay=1m` rotulado como `agora`.
+
+GPU estava `0` com `perf_counter_en["\GPU Engine(*)\Utilization Percentage"]`. Adicionado `wmi.getall[root/cimv2,"SELECT Name,UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine"]`, somando `UtilizationPercentage`, cap `100`, `1s`, preferido. Exemplo `.238` raw `38`, painel `35-36`. `0` só se agente reporta `0`. `ZABBIX agora` removido.
+
+`scripts/garantir-modelos-zabbix.cjs` idempotente cria/garante modelos, `1s`, `wmi.get` CPU/GPU.
+
+## Correções de edição e cadastro
+
+Antes `GET/PUT/POST /api/computadores` caía no `index.html`, erro `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`, sem edição.
+
+Adicionado CRUD real em `server.cjs`: `GET /api/computadores/:id`, `POST /api/computadores`, `PUT /api/computadores/:id`, `DELETE /api/computadores/:id`, `PATCH /api/computadores/bulk-status`. JSON, `404/400`, auditoria, `_rev`, gravação atômica. Testado CREATE/GET/PUT/DELETE.
+
+## IP adaptativo e `.bat`
+
+`registrar-pc.ps1` não envia `atualizarIp`. Auto-registro agora: nome sempre; `find(ip)` só quando `atualizarIp===true`. Novo `.bat` + PC novo = novo cadastro; novo PC herdando IP antigo não vira troca. `auto-heal.ps1` envia `atualizarIp=true`, `nomePc=$env:COMPUTERNAME`, `ipAddress=novo`, mesmo PC atualiza IP, sem linha fantasma. `obterAlvos()` continua.
+
+`server-ip.txt=192.168.0.94`, `server-port.txt=4598`, `zabbix-senha.txt=zabbix`.
+
+## Porta e GitHub
+
+`9909 -> 4598`. `iniciar-servidor.ps1`, `vigia-servidor.ps1`, `acesso-automatico.html`, `server-port.txt`, pinger, docs atualizados. `scripts/push-com-pat.sh`. `readmePc2` registra tudo.
+
+Commit final: `git add -A`, `git commit`, `git push origin main`; histórico recente inclui `37bd112`.
