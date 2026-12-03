@@ -113,11 +113,13 @@ média de 1 minuto como se fosse "agora".
 
 O que explicava a diferença perceptível na prática:
 
-- `system.cpu.util` é `avg1` no agente Zabbix (média de 1 minuto) e estava com
-  `delay=1m`; o painel dizia "agora", mas não era instantâneo. Adicionado item
-  `wmi.get[...Win32_PerfFormattedData_PerfOS_Processor...PercentProcessorTime WHERE Name='_Total']`
-  (CPU instantânea) com `delay=1s`, que o painel passa a preferir; `system.cpu.util`
-  fica como fallback. RAM/CPU itens base ajustados para `1s`.
+- CPU em Task Manager no Windows usa **`% Processor Utility`**, não `% Processor
+  Time`. Na `.238`, `PercentProcessorTime _Total` ~16% × `\Processor
+  Information(_Total)\% Processor Utility` ~46%; contra 30–40% informados pelo
+  usuário, `% Processor Utility` é a fonte correta. Adicionado item
+  `perf_counter_en["\Processor Information(_Total)\% Processor Utility"]`
+  (`1s`, preferido); item `PercentProcessorTime _Total` e `system.cpu.util`
+  (`avg1`) ficam como fallback. RAM/CPU itens base ajustados para `1s`.
 - O item de GPU inicial era `perf_counter_en["\GPU Engine(*)\Utilization Percentage"]`,
   que pode retornar `0` mesmo com instâncias reais. Adicionado item robusto
   `wmi.getall[root/cimv2,"SELECT Name,UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine"]`,

@@ -65,5 +65,13 @@ function call(method, params, auth) {
         }, token);
         alterados++;
     }
+    const cpuUtilKey = 'perf_counter_en["\\Processor Information(_Total)\\% Processor Utility"]';
+    if (!todos.some(i => i.key_ === cpuUtilKey)) {
+        await call('item.create', {
+            name: 'CPU utility (_Total)', key_: cpuUtilKey,
+            hostid: tid, type: 7, value_type: 0, delay: '1s'
+        }, token);
+        alterados++;
+    }
     console.log(JSON.stringify({ template: tid, modelos: itens.length, tempoReal: tempoReal.length, alterados }));
 })().catch(e => { console.error('ERRO:', e.message); process.exit(1); });

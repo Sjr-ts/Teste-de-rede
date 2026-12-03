@@ -1541,6 +1541,7 @@ async function dadosCompletosZabbix() {
             const n = (it.name || '').toLowerCase();
             if (k.includes('gpu') || n.includes('gpu')) return true;  // GPU (perf_counter ou item customizado)
             if (k.includes('percentprocessortime')) return true;
+            if (k.includes('processor utility')) return true;
             return keysRelevantes.some(kr => k.includes(String(kr).toLowerCase()));
         });
 
@@ -1581,7 +1582,10 @@ async function dadosCompletosZabbix() {
                     if (!isNaN(lc)) metricas._lastclock = Math.max(metricas._lastclock || 0, lc);
                 }
 
-                if (key.includes('percentprocessortime')) {
+                if (key.includes('processor utility')) {
+                    if (!isNaN(numVal)) { metricas.cpu = Math.round(numVal * 10) / 10; metricas._cpuUtility = true; metricas._cpuInstant = true; }
+                }
+                else if (key.includes('percentprocessortime') && !metricas._cpuUtility) {
                     if (!isNaN(numVal)) { metricas.cpu = Math.round(numVal * 10) / 10; metricas._cpuInstant = true; }
                 }
                 else if ((key === 'system.cpu.util' || key.includes('system.cpu.util')) && !metricas._cpuInstant) {
