@@ -118,10 +118,12 @@ O que explicava a diferença perceptível na prática:
   `wmi.get[...Win32_PerfFormattedData_PerfOS_Processor...PercentProcessorTime WHERE Name='_Total']`
   (CPU instantânea) com `delay=1s`, que o painel passa a preferir; `system.cpu.util`
   fica como fallback. RAM/CPU itens base ajustados para `1s`.
-- O item de GPU é `perf_counter_en["\GPU Engine(*)\Utilization Percentage"]`.
-  Ele retorna `0` com `clock` recente e `state=0`; quando a GPU está ociosa ou o
-  contador não expõe instâncias, o valor real do agente é `0`. Não é valor
-  injetado pelo painel.
+- O item de GPU inicial era `perf_counter_en["\GPU Engine(*)\Utilization Percentage"]`,
+  que pode retornar `0` mesmo com instâncias reais. Adicionado item robusto
+  `wmi.getall[root/cimv2,"SELECT Name,UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine"]`,
+  que soma `UtilizationPercentage` de todas as instâncias (capado em 100) e é
+  preferido; `perf_counter_en` fica como fallback. Se a GPU está ociosa, `0` é o
+  valor real do agente — não é injetado pelo painel.
 
 ## 7. Observações operacionais
 

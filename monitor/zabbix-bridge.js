@@ -1601,7 +1601,15 @@ async function dadosCompletosZabbix() {
                 else if (key === 'system.uptime') {
                     if (!isNaN(numVal)) metricas.uptime = Math.round(numVal);
                 }
-                else if (key.includes('gpu')) {
+                else if (key.includes('wmi.getall') && key.includes('gpuperformancecounters_gpuengine')) {
+                    try {
+                        const arr = JSON.parse(val);
+                        const soma = (Array.isArray(arr) ? arr : []).reduce((acc, x) => acc + (parseFloat(x.UtilizationPercentage) || 0), 0);
+                        metricas.gpu = Math.min(100, Math.round(soma * 10) / 10);
+                        metricas._gpuWmi = true;
+                    } catch (e) {}
+                }
+                else if (key.includes('gpu') && !metricas._gpuWmi) {
                     if (!isNaN(numVal)) metricas.gpu = Math.round(numVal * 10) / 10;
                 }
                 else if (key.includes('select name from win32_processor')) {
