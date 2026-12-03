@@ -57,5 +57,13 @@ function call(method, params, auth) {
         await call('item.update', { itemid: item.itemid, delay: item.alvo }, token);
         alterados++;
     }
+    const cpuInstKey = 'wmi.get[root/cimv2,"SELECT PercentProcessorTime FROM Win32_PerfFormattedData_PerfOS_Processor WHERE Name=\'_Total\'"]';
+    if (!todos.some(i => i.key_ === cpuInstKey)) {
+        await call('item.create', {
+            name: 'CPU instantaneous (_Total)', key_: cpuInstKey,
+            hostid: tid, type: 7, value_type: 0, delay: '1s'
+        }, token);
+        alterados++;
+    }
     console.log(JSON.stringify({ template: tid, modelos: itens.length, tempoReal: tempoReal.length, alterados }));
 })().catch(e => { console.error('ERRO:', e.message); process.exit(1); });

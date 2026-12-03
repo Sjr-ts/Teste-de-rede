@@ -106,12 +106,18 @@ Comparação ao vivo (API bruta do Zabbix × API do painel) confirmou que o pain
 `10684`/`10686`, com `lastclock` de segundos. Os agentes se identificam como
 `TERM-COMPRAS10` e `TERM-NOT-TI` (`agent.hostname`, `system.uname` Windows).
 
+Prova concreta da divergência investigada (mesmo instante, mesmo host):
+`system.cpu.util` = **19.0%** (média `avg1`) × `Win32_PerfFormattedData_PerfOS_Processor`
+`PercentProcessorTime[_Total]` = **34%** (instantâneo). O painel estava exibindo a
+média de 1 minuto como se fosse "agora".
+
 O que explicava a diferença perceptível na prática:
 
-- `system.cpu.util` e `vm.memory.util` estavam com `delay=1m` no template: o
-  painel dizia "agora", mas mostrava média do último minuto. Ajustado para `1s`
-  em CPU, RAM e itens base de memória; o histórico passou a registrar valores
-  segundo a segundo.
+- `system.cpu.util` é `avg1` no agente Zabbix (média de 1 minuto) e estava com
+  `delay=1m`; o painel dizia "agora", mas não era instantâneo. Adicionado item
+  `wmi.get[...Win32_PerfFormattedData_PerfOS_Processor...PercentProcessorTime WHERE Name='_Total']`
+  (CPU instantânea) com `delay=1s`, que o painel passa a preferir; `system.cpu.util`
+  fica como fallback. RAM/CPU itens base ajustados para `1s`.
 - O item de GPU é `perf_counter_en["\GPU Engine(*)\Utilization Percentage"]`.
   Ele retorna `0` com `clock` recente e `state=0`; quando a GPU está ociosa ou o
   contador não expõe instâncias, o valor real do agente é `0`. Não é valor
