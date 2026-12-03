@@ -1,0 +1,58 @@
+'use strict';
+const http = require('http');
+
+const API = process.env.ZBX_API || 'http://127.0.0.1:8081/api_jsonrpc.php';
+const USER = process.env.ZBX_USER || 'Admin';
+const PASS = process.env.ZBX_PASS || 'zabbix';
+const TEMPLATE = process.env.ZBX_TEMPLATE || 'Windows by Zabbix agent active';
+const DELAY = process.env.ZBX_DELAY || '1m';
+
+let seq = 1;
+function call(method, params, auth) {
+    return new Promise((resolve, reject) => {
+        const body = JSON.stringify({
+            jsonrpc: '2.0', method, params: params || {}, id: seq++,
+            ...(auth ? { auth } : {})
+        });
+        const url = new URL(API);
+        const req = (url.protocol === 'https:' ? require('https') : http).request({
+            hostname: url.hostname, port: url.port || (url.protocol === 'https:' ? 443 : 80),
+            path: url.pathname, method: 'POST',
+            headers: { 'Content-Type': 'application/json-rpc', 'Content-Length': Buffer.byteLength(body) }
+        }, res => {
+            let out = '';
+            res.on('data', c => out += c);
+            res.on('end', () => {
+                try {
+                    const j = JSON.parse(out);
+                    if (j.error) return reject(new Error(j.error.data || j.error.message));
+                    resolve(j.result);
+                } catch (e) { reject(new Error('resposta invalida')); }
+            });
+        });
+        req.on('error', reject);
+        req.write(body);
+        req.end();
+    });
+}
+
+(async () => {
+    const token = await call('user.login', { username: USER, password: PASS });
+    const templates = await call('template.get', {
+        output: ['templateid', 'name'], filter: { name: TEMPLATE }
+    }, token);
+    if (!templates.length) throw new Error('template nao encontrado: ' + TEMPLATE);
+    const tid = templates[0].templateid;
+    const todos = await call('item.get', {
+        output: ['itemid', 'key_', 'delay'], hostids: [tid], limit: 500
+    }, token);
+    const itens = todos.filter(i =>
+        i.key_.includes('Win32_Processor') || i.key_.includes('Win32_VideoController'));
+    let alterados = 0;
+    for (const item of itens) {
+        if (item.delay === DELAY) continue;
+        await call('item.update', { itemid: item.itemid, delay: DELAY }, token);
+        alterados++;
+    }
+    console.log(JSON.stringify({ template: tid, itens: itens.length, delay: DELAY, alterados }));
+})().catch(e => { console.error('ERRO:', e.message); process.exit(1); });

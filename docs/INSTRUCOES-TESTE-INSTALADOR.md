@@ -298,3 +298,17 @@ Get-Content "$env:TEMP\zabbix-registro-pc.log" -Tail 20
 > Nunca rodar o instalador na .238, nunca reabilitar as tarefas `ZabbixAgent-*` lá e nunca rodar
 > `docker compose up` na .238. Logs: `instalar.log`, `%TEMP%\zabbix-install.log`,
 > `%TEMP%\zabbix-registro-pc.log`. Detalhes completos em `docs/INSTRUCOES-TESTE-INSTALADOR.md`.
+
+## Nomes de CPU/GPU no painel
+
+Os itens `wmi.get[...Win32_Processor]` e `wmi.get[...Win32_VideoController]` do template
+`Windows by Zabbix agent active` (10351) precisam ter `delay <= 1m` para que o nome apareça
+logo após o auto-registro. Com `delay=1h` o host novo fica sem `cpuModelo`/`gpuModelo` até
+a primeira hora. Garante o intervalo correto (idempotente):
+
+```bash
+node scripts/garantir-modelos-zabbix.cjs
+```
+
+Saída esperada: `{"template":"10351","itens":2,"delay":"1m","alterados":0}` (ou `alterados>0`
+na primeira execução). Sobrescreva com `ZBX_API`, `ZBX_USER`, `ZBX_PASS` se necessário.
