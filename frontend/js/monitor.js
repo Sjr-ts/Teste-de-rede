@@ -2052,10 +2052,7 @@ function monRenderTabela(p) {
             const texto = String(val).replace(/\s*\(Zabbix\)\s*/g, '').replace(/\s*ZABBIX_DADOS_ANTIGOS\s*/g, '').trim();
             const fonteLabel = fonte === 'ZABBIX_CACHE' ? 'ZABBIX (cache antigo)' : fonte;
             const valorHtml = monBarraHtml(texto) || '<span style="color:var(--cyan);font-weight:600;">' + esc(texto) + '</span>';
-            const zbTs = l._zabbixAtualizadoEm;
-            const idadeZb = zbTs ? monIdadeHtml(zbTs) : '';
-            return valorHtml + '<br><span style="font-size:9px;color:' + corFonte + ';">' + fonteLabel + '</span>' +
-                (idadeZb ? '<br>' + idadeZb : '');
+            return valorHtml + '<br><span style="font-size:9px;color:' + corFonte + ';">' + fonteLabel + '</span>';
         }
         const cpuCell = _cellMetrica(l.cpu, l.cpuModelo ? 'CPU: ' + l.cpuModelo : 'Indisp.');
         const gpuCell = _cellMetrica(l.gpu, l.gpuModelo ? 'GPU: ' + l.gpuModelo : 'Indisp.');

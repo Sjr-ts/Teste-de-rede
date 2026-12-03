@@ -520,8 +520,8 @@ app.post('/api/computadores/auto-registro', (req, res) => {
         const db = lerJsonSeguro(DATA_FILE, { computadores: [] });
         const comps = Array.isArray(db.computadores) ? db.computadores : [];
         const norm = s => String(s || '').toUpperCase().trim();
-        let comp = comps.find(c => norm(c.nomePc) === norm(nome)) ||
-                   comps.find(c => norm(c.ipAddress) === norm(ip));
+        let comp = comps.find(c => norm(c.nomePc) === norm(nome));
+        if (!comp && b.atualizarIp === true && ip) comp = comps.find(c => norm(c.ipAddress) === norm(ip));
         let criado = false;
         if (!comp) {
             const maxId = comps.reduce((m, c) => Math.max(m, Number(c.id) || 0), 0);
@@ -814,6 +814,110 @@ app.get('/api/computadores/alertas', (req, res) => {
             }
         }
         res.json({ totalAlertas: alertas.length, alertas });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Computadores - CRUD individual (formulario de cadastro/edicao)
+app.get('/api/computadores/:id', (req, res) => {
+    try {
+        const db = carregarDados();
+        const comp = (db.computadores || []).find(c => String(c.id) === String(req.params.id));
+        if (!comp) return res.status(404).json({ error: 'Computador nao encontrado' });
+        res.json(comp);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/computadores', (req, res) => {
+    try {
+        const b = req.body || {};
+        if (!String(b.nomePc || '').trim()) return res.status(400).json({ error: 'nomePc obrigatorio' });
+        const db = lerJsonSeguro(DATA_FILE, { computadores: [] });
+        const comps = Array.isArray(db.computadores) ? db.computadores : [];
+        const maxId = comps.reduce((m, c) => Math.max(m, Number(c.id) || 0), 0);
+        const novo = Object.assign({}, b, {
+            id: maxId + 1,
+            dataCadastro: new Date().toISOString(),
+            status: b.status || 'ATIVO'
+        });
+        comps.push(novo);
+        if (!Array.isArray(db.logs)) db.logs = [];
+        db.logs.unshift({
+            id: db.logs.reduce((m, l) => Math.max(m, Number(l.id) || 0), 0) + 1,
+            usuario: (req.usuario && req.usuario.username) || 'admin',
+            acao: 'CRIACAO', entidade: 'COMPUTADOR', entidadeId: novo.id,
+            descricao: 'Computador cadastrado: ' + novo.nomePc,
+            dataAtividade: new Date().toISOString(), ipAddress: novo.ipAddress || ''
+        });
+        db.computadores = comps;
+        db._rev = (db._rev || 0) + 1;
+        gravarJsonAtomico(DATA_FILE, db);
+        res.status(201).json(novo);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/computadores/:id', (req, res) => {
+    try {
+        const b = req.body || {};
+        const db = lerJsonSeguro(DATA_FILE, { computadores: [] });
+        const comps = Array.isArray(db.computadores) ? db.computadores : [];
+        const idx = comps.findIndex(c => String(c.id) === String(req.params.id));
+        if (idx < 0) return res.status(404).json({ error: 'Computador nao encontrado' });
+        const atual = comps[idx];
+        const atualizado = Object.assign({}, atual, b, { id: atual.id });
+        comps[idx] = atualizado;
+        if (!Array.isArray(db.logs)) db.logs = [];
+        db.logs.unshift({
+            id: db.logs.reduce((m, l) => Math.max(m, Number(l.id) || 0), 0) + 1,
+            usuario: (req.usuario && req.usuario.username) || 'admin',
+            acao: 'ALTERACAO', entidade: 'COMPUTADOR', entidadeId: atualizado.id,
+            descricao: 'Computador atualizado: ' + (atualizado.nomePc || atual.nomePc || atualizado.id),
+            dataAtividade: new Date().toISOString(), ipAddress: atualizado.ipAddress || ''
+        });
+        db.computadores = comps;
+        db._rev = (db._rev || 0) + 1;
+        gravarJsonAtomico(DATA_FILE, db);
+        res.json(atualizado);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.patch('/api/computadores/bulk-status', (req, res) => {
+    try {
+        const b = req.body || {};
+        const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
+        const status = String(b.status || '').trim();
+        if (!status) return res.status(400).json({ error: 'status obrigatorio' });
+        const db = lerJsonSeguro(DATA_FILE, { computadores: [] });
+        const comps = Array.isArray(db.computadores) ? db.computadores : [];
+        let atualizados = 0;
+        for (const c of comps) {
+            if (ids.includes(String(c.id))) { c.status = status; atualizados++; }
+        }
+        db.computadores = comps;
+        db._rev = (db._rev || 0) + 1;
+        gravarJsonAtomico(DATA_FILE, db);
+        res.json({ atualizados, mensagem: atualizados + ' computadores atualizados' });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/computadores/:id', (req, res) => {
+    try {
+        const db = lerJsonSeguro(DATA_FILE, { computadores: [] });
+        const comps = Array.isArray(db.computadores) ? db.computadores : [];
+        const idx = comps.findIndex(c => String(c.id) === String(req.params.id));
+        if (idx < 0) return res.status(404).json({ error: 'Computador nao encontrado' });
+        const [removido] = comps.splice(idx, 1);
+        if (!Array.isArray(db.logs)) db.logs = [];
+        db.logs.unshift({
+            id: db.logs.reduce((m, l) => Math.max(m, Number(l.id) || 0), 0) + 1,
+            usuario: (req.usuario && req.usuario.username) || 'admin',
+            acao: 'EXCLUSAO', entidade: 'COMPUTADOR', entidadeId: removido.id,
+            descricao: 'Computador removido: ' + (removido.nomePc || removido.id),
+            dataAtividade: new Date().toISOString(), ipAddress: removido.ipAddress || ''
+        });
+        db.computadores = comps;
+        db._rev = (db._rev || 0) + 1;
+        gravarJsonAtomico(DATA_FILE, db);
+        res.json({ ok: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
