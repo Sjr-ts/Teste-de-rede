@@ -253,25 +253,6 @@ call :log "[AVISO] auto-heal.ps1 ausente - autocorrecao desativada."
 
 :heal_fim
 
-REM ---- Tarefa agendada: VIGIA do servidor de painel ----
-REM Se o servidor travar (event loop congelado), o vigia reinicia sozinho
-REM em ate 1 minuto. Detectado e corrigido em 25/11/2026.
-if not exist "%SCRIPT_DIR%..\vigia-servidor.ps1" goto :vigia_ausente
-set "VIGIA_PATH=%SCRIPT_DIR%..\vigia-servidor.ps1"
-schtasks /create /tn "InventarioTI-Vigia-Servidor" /tr "wscript.exe \"%SCRIPT_DIR%EXECUTAR-VIGIA.vbs\"" /sc minute /mo 1 /f >> "%TEMP%\zbx-schtasks.log" 2>&1
-if errorlevel 1 goto :vigia_erro
-call :log "[OK] Vigia do servidor ativo (a cada 1 min: reinicia o painel se travar)."
-goto :vigia_fim
-
-:vigia_erro
-call :log "[AVISO] schtasks nao criou o vigia do servidor. Detalhe: %TEMP%\zbx-schtasks.log"
-goto :vigia_fim
-
-:vigia_ausente
-call :log "[AVISO] vigia-servidor.ps1 ausente - reinicio automatico do painel desativado."
-
-:vigia_fim
-
 REM ---- Tarefas agendadas: instalador silencioso no boot/logon (VBS) ----
 if not exist "%VBS_PATH%" goto :vbs_fim
 schtasks /create /tn "ZabbixAgent-SilentInstall" /tr "wscript.exe \"%VBS_PATH%\"" /sc onstart /ru SYSTEM /rl HIGHEST /f >> "%TEMP%\zbx-schtasks.log" 2>&1

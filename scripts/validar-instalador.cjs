@@ -68,6 +68,9 @@ for (const nome of arquivos) {
     const txt = ler(nome);
     check(!txt.includes('Monitor2026!'), 'senha antiga em ' + nome);
     check(!txt.includes('192.168.0.238'), 'IP antigo em ' + nome);
+    check(!txt.includes('..\\'), 'referencia fora da pasta em ' + nome);
+    check(!txt.includes('../'), 'referencia fora da pasta em ' + nome);
 }
+check(!fs.existsSync(path.join(root, 'EXECUTAR-VIGIA.vbs')), 'vigia do servidor nao deve ir no cliente');
 
 console.log('instalador OK: todos os caminhos apontam para 192.168.0.94:4598');
