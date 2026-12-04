@@ -134,30 +134,40 @@ call :log "[OK] MSI ja presente."
 
 :msi_fim
 
+REM ---- Limpeza de residuos de tentativas anteriores (evita MSI 1603) ----
+call :log "[INFO] Limpando instalacao anterior do agente..."
+net stop "Zabbix Agent 2" >nul 2>&1
+taskkill /F /IM zabbix_agent2.exe >nul 2>&1
+ping -n 3 127.0.0.1 >nul 2>&1
+sc.exe delete "Zabbix Agent 2" >nul 2>&1
+if not exist "%ZBX_CONF_DIR%" goto :msi_sem_dir
+rd /s /q "%ZBX_CONF_DIR%" >nul 2>&1
+:msi_sem_dir
+
 REM ---- Instala / atualiza ----
-REM (fluxo com goto: %errorlevel% avaliado em tempo de execucao, nao no parse)
-sc query "Zabbix Agent 2" >nul 2>&1
-if not errorlevel 1 goto :agente_ja_instalado
-call :log "[INFO] Instalando Zabbix Agent 2..."
-REM ZBX_SERVER ja foi detectado no inicio (antes do MSI) - o MSI exige SERVER=.
-call :log "[INFO] Usando SERVER=%ZBX_SERVER% na instalacao do MSI."
+call :log "[INFO] Instalando Zabbix Agent 2 (SERVER=%ZBX_SERVER%)..."
 msiexec /i "%MSI_PATH%" SERVER="%ZBX_SERVER%" /qn /norestart /l*v "%TEMP%\zabbix_msi.log"
-REM no nivel de topo %errorlevel% e avaliado em tempo de execucao ( correto )
-if %errorlevel% equ 0 goto :inst_ok
-if %errorlevel% equ 3010 goto :inst_ok
-call :log "[AVISO] MSI falhou (codigo %errorlevel%). Tentando instalacao sem propriedade SERVER; a config sera gravada depois."
+set "MSI_RC=%errorlevel%"
+if "%MSI_RC%"=="0" goto :inst_ok
+if "%MSI_RC%"=="3010" goto :inst_ok
+call :log "[AVISO] MSI falhou (codigo %MSI_RC%). Limpando e tentando sem propriedade SERVER..."
+net stop "Zabbix Agent 2" >nul 2>&1
+taskkill /F /IM zabbix_agent2.exe >nul 2>&1
+ping -n 3 127.0.0.1 >nul 2>&1
+sc.exe delete "Zabbix Agent 2" >nul 2>&1
+if not exist "%ZBX_CONF_DIR%" goto :msi_sem_dir2
+rd /s /q "%ZBX_CONF_DIR%" >nul 2>&1
+:msi_sem_dir2
 msiexec /i "%MSI_PATH%" /qn /norestart /l*v "%TEMP%\zabbix_msi.log"
-if %errorlevel% equ 0 goto :inst_ok
-if %errorlevel% equ 3010 goto :inst_ok
+set "MSI_RC=%errorlevel%"
+if "%MSI_RC%"=="0" goto :inst_ok
+if "%MSI_RC%"=="3010" goto :inst_ok
 goto :msi_erro
 
 :msi_erro
-call :log "[ERRO] Falha no MSI. Codigo %errorlevel%. Log: %TEMP%\zabbix_msi.log"
+call :log "[ERRO] Falha no MSI. Codigo %MSI_RC%. Log: %TEMP%\zabbix_msi.log"
 if "%SILENT%"=="0" pause
 exit /b 1
-
-:agente_ja_instalado
-call :log "[INFO] Agente ja instalado. Atualizando configuracao..."
 
 :inst_ok
 call :log "[OK] Instalacao concluida."

@@ -170,7 +170,9 @@ if (Test-Path -LiteralPath $batOutFile) {
 }
 $msiLog = Join-Path $env:TEMP 'zabbix_msi.log'
 if ($motivoFalha -match 'MSI' -and (Test-Path -LiteralPath $msiLog)) {
-    $msiLinhas = @(Get-Content -LiteralPath $msiLog -ErrorAction SilentlyContinue | Where-Object { "$_".Trim() } | Select-Object -Last 3)
+    $todasMsi = @(Get-Content -LiteralPath $msiLog -ErrorAction SilentlyContinue | Where-Object { "$_".Trim() })
+    $msiLinhas = @($todasMsi | Where-Object { $_ -match 'error|1603|1639|fail' } | Select-Object -Last 4)
+    if ($msiLinhas.Count -eq 0) { $msiLinhas = @($todasMsi | Select-Object -Last 3) }
     if ($msiLinhas.Count -gt 0) { $motivoFalha = $motivoFalha + ' ; msi=' + ($msiLinhas -join ' ; ') }
 }
 

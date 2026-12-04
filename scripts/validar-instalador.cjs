@@ -28,7 +28,9 @@ check(ler('INSTALAR.ps1').includes('instalar-resultado.txt'), 'INSTALAR.ps1 deve
 check(ler('INSTALAR.ps1').includes('motivo='), 'resultado do instalador deve incluir o motivo da falha');
 check(ler('desinstalar.ps1').includes('desinstalar-resultado.txt'), 'desinstalar.ps1 deve gravar resultado final');
 check(bat.includes('SERVER="%ZBX_SERVER%"'), 'MSI deve receber SERVER entre aspas');
-check(bat.includes('Tentando instalacao sem propriedade SERVER'), 'MSI deve ter fallback sem SERVER');
+check(bat.includes('taskkill /F /IM zabbix_agent2.exe'), 'instalador deve limpar agente anterior antes do MSI');
+check(bat.includes('sc.exe delete "Zabbix Agent 2"'), 'instalador deve remover servico anterior antes do MSI');
+check(bat.includes('Limpando e tentando sem propriedade SERVER'), 'MSI deve ter fallback sem SERVER');
 check(ler('INSTALAR.ps1').includes('msi='), 'resultado deve incluir trecho do log do MSI');
 check(bat.includes('gravar-config.ps1'), 'instalar-tudo deve chamar gravar-config.ps1');
 check(bat.includes('registrar-pc.ps1'), 'instalar-tudo deve chamar registrar-pc.ps1');
