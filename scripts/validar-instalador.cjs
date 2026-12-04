@@ -1,0 +1,59 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..', 'execução bat');
+const ler = nome => {
+    const p = path.join(root, nome);
+    if (!fs.existsSync(p)) throw new Error('arquivo ausente: ' + nome);
+    return fs.readFileSync(p, 'utf8');
+};
+const check = (cond, msg) => { if (!cond) throw new Error(msg); };
+
+const arquivos = [
+    'INSTALAR-1-CLIQUE.vbs', 'INSTALAR.cmd', 'INSTALAR.ps1', 'instalar-tudo.bat',
+    'detect-server.ps1', 'gravar-config.ps1', 'registrar-pc.ps1', 'auto-heal.ps1',
+    'verificar-agente.ps1', 'CRIAR-ATALHOS.ps1', 'instalar-remoto.ps1',
+    'server-ip.txt', 'server-port.txt', 'zabbix-senha.txt', 'LEIA-ME.md'
+];
+for (const nome of arquivos) check(fs.existsSync(path.join(root, nome)), 'arquivo ausente: ' + nome);
+
+check(ler('server-ip.txt').trim() === '192.168.0.94', 'server-ip.txt deve ser 192.168.0.94');
+check(ler('server-port.txt').trim() === '4598', 'server-port.txt deve ser 4598');
+check(ler('zabbix-senha.txt').trim() === 'zabbix', 'zabbix-senha.txt deve ser zabbix');
+
+const bat = ler('instalar-tudo.bat');
+check(bat.includes('SERVER=%ZBX_SERVER%'), 'MSI deve receber SERVER=%ZBX_SERVER%');
+check(bat.includes('gravar-config.ps1'), 'instalar-tudo deve chamar gravar-config.ps1');
+check(bat.includes('registrar-pc.ps1'), 'instalar-tudo deve chamar registrar-pc.ps1');
+check(!bat.includes('Monitor2026!'), 'senha antiga no .bat');
+check(!bat.includes('192.168.0.238'), 'IP antigo no .bat');
+
+const cfg = ler('gravar-config.ps1');
+check(cfg.includes("'Server=' + $Server"), 'gravar-config deve gravar Server=');
+check(cfg.includes("'ServerActive=' + $Server"), 'gravar-config deve gravar ServerActive=');
+check(cfg.includes('server-ip.txt'), 'gravar-config deve aceitar server-ip.txt');
+
+const reg = ler('registrar-pc.ps1');
+check(reg.includes('/api/computadores/auto-registro'), 'registrar-pc deve chamar auto-registro');
+check(reg.includes('server-port.txt'), 'registrar-pc deve usar server-port.txt');
+
+const heal = ler('auto-heal.ps1');
+check(heal.includes('atualizarIp = $true'), 'auto-heal deve enviar atualizarIp');
+check(heal.includes('$env:COMPUTERNAME'), 'auto-heal deve usar o nome real do PC');
+
+const ver = ler('verificar-agente.ps1');
+check(ver.includes('server-ip.txt'), 'verificar-agente deve ler server-ip.txt');
+check(ver.includes('zabbix-senha.txt'), 'verificar-agente deve ler zabbix-senha.txt');
+
+for (const nome of ['INSTALAR.ps1', 'detect-server.ps1', 'CRIAR-ATALHOS.ps1', 'registrar-pc.ps1']) {
+    const txt = ler(nome);
+    check(txt.includes('server-port.txt'), nome + ' deve ler server-port.txt');
+}
+for (const nome of arquivos) {
+    const txt = ler(nome);
+    check(!txt.includes('Monitor2026!'), 'senha antiga em ' + nome);
+    check(!txt.includes('192.168.0.238'), 'IP antigo em ' + nome);
+}
+
+console.log('instalador OK: todos os caminhos apontam para 192.168.0.94:4598');

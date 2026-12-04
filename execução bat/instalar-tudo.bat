@@ -15,7 +15,7 @@ REM  REGRA DE OURO DESTE ARQUIVO: NAO USAR BLOCOS "if ... ( ... )".
 REM
 REM  O cmd casa os parenteses de forma textual. Uma linha comum como
 REM      echo   Host: X  ^|  Servidor: Y
-REM      echo   Zabbix: http://x  (Admin / Monitor2026!)
+REM      echo   Zabbix: http://x  (Admin / zabbix)
 REM  fecha o bloco ANTES do fim. Tudo que vem depois passa a rodar
 REM  INCONDICIONALMENTE - inclusive "pause". Com /silent isso deixava o
 REM  instalador TRAVADO para sempre esperando tecla (e o instalador elevado
@@ -52,9 +52,9 @@ set "ZBX_PORT=5903"
 if exist "%SCRIPT_DIR%server-port.txt" for /f "usebackq delims=" %%P in ("%SCRIPT_DIR%server-port.txt") do set "ZBX_PORT=%%P"
 REM remove espacos (inclusive finais) para nao quebrar a URL http://IP:PORTA/...
 set "ZBX_PORT=%ZBX_PORT: =%"
-REM Senha do Zabbix do servidor (padrao historic Monitor2026! da .238;
-REM zabbix-senha.txt com "zabbix" = servidor oficial .94).
-set "ZBX_SENHA=Monitor2026!"
+REM Senha do Zabbix do servidor oficial .94.
+REM zabbix-senha.txt permite sobrescrever sem editar o .bat.
+set "ZBX_SENHA=zabbix"
 if exist "%SCRIPT_DIR%zabbix-senha.txt" for /f "usebackq delims=" %%S in ("%SCRIPT_DIR%zabbix-senha.txt") do set "ZBX_SENHA=%%S"
 set "ZBX_SENHA=%ZBX_SENHA: =%"
 set "MSI_PATH=%SCRIPT_DIR%zabbix_agent2-7.0.31-windows-amd64-openssl.msi"

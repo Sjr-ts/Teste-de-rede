@@ -78,7 +78,7 @@ O instalador **detecta sozinho** o IP do servidor:
 3. **Scan paralelo de toda a sub-rede** (254 IPs simultâneos na porta de `server-port.txt`, padrão `5903`, espera global de 2s) e confirma com `/actuator/health` = 200 — só devolve IP que responde **UP**
 4. Fallback: `127.0.0.1`
 
-> **Destino oficial (já fixo):** `server-ip.txt` = `192.168.0.94` e `server-port.txt` = `4598` vêm dentro da pasta e são a **primeira prioridade** de todos os scripts. Isso impede que o instalador descubra o servidor antigo (`192.168.0.238:5903`) por scan. Se o servidor mudar, edite **esses dois arquivos** — não é preciso mudar nenhum `.ps1`/`.bat`. O `Server=`/`ServerActive=` do agente continua recebendo **apenas o IP** (a porta 10051 do Zabbix é separada).
+> **Destino oficial (já fixo):** `server-ip.txt` = `192.168.0.94` e `server-port.txt` = `4598` vêm dentro da pasta e são a **primeira prioridade** de todos os scripts. Isso impede que o instalador descubra qualquer outro servidor da rede por scan. Se o servidor mudar, edite **esses dois arquivos** — não é preciso mudar nenhum `.ps1`/`.bat`. O `Server=`/`ServerActive=` do agente continua recebendo **apenas o IP** (a porta 10051 do Zabbix é separada).
 
 > **Por que paralelo:** a versão antiga testava a faixa `192.168.0.100-129` um IP por vez (timeout de 1s cada). Se o servidor estava fora da faixa (ex.: `.238`), o cliente apontava para `127.0.0.1` — o agente falava com ele mesmo e **nenhum dado chegava ao servidor**. Com o scan paralelo isso não acontece mais: qualquer IP da sub-rede é encontrado em ~2s.
 
@@ -174,7 +174,7 @@ O resultado deve virar `>>> AGENTE CONECTADO — OK!` e o Zabbix `available: 1`.
 | Sistema | Endereço | Usuário | Senha |
 |---------|----------|---------|-------|
 | Inventário TI | `http://<IP>:<PORTA>` (`server-port.txt`, padrão `5903`) | `admin` | `admin123` |
-| Zabbix | `http://<IP>:8081` | `Admin` | `Monitor2026!` |
+| Zabbix | `http://<IP>:8081` | `Admin` | `zabbix` (`zabbix-senha.txt`) |
 
 ## Execução silenciosa
 

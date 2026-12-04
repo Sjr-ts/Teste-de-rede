@@ -34,6 +34,12 @@ if (Test-Path -LiteralPath $pf) {
         if ($np -ge 1 -and $np -le 65535) { $portaPainel = $np }
     }
 }
+$senhaZabbix = 'zabbix'
+$senhaFile = Join-Path $scriptDir 'zabbix-senha.txt'
+if (Test-Path -LiteralPath $senhaFile) {
+    $sv = (Get-Content -LiteralPath $senhaFile -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($sv) { $senhaZabbix = "$sv".Trim() }
+}
 
 function Log([string]$msg, [string]$level = 'INFO') {
     $line = '[{0}] [{1,-5}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $level, $msg
@@ -169,7 +175,7 @@ Write-Host ''
 Write-Host '  ============================================================' -ForegroundColor Cyan
 if ($server) {
     Write-Host "   INSTALACAO E ACESSO CONCLUIDOS  |  Servidor: $server" -ForegroundColor Green
-    Write-Host '   Zabbix:     http://' + ($server -replace 'http://','') + ':8081  (Admin / Monitor2026!)' -ForegroundColor Gray
+    Write-Host '   Zabbix:     http://' + ($server -replace 'http://','') + ':8081  (Admin / ' + $senhaZabbix + ')' -ForegroundColor Gray
     Write-Host '   Inventario: ' + $painel -ForegroundColor Gray
 } else {
     Write-Host '   INSTALACAO executada, mas o servidor nao foi encontrado.' -ForegroundColor Yellow

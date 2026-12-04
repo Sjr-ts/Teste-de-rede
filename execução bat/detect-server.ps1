@@ -1,5 +1,5 @@
 # Detecta o IP do servidor Inventario TI / Zabbix.
-# Saida: um IP (ex.: 192.168.0.238 ou 127.0.0.1) - usado pelo instalador
+# Saida: um IP (ex.: 192.168.0.94 ou 127.0.0.1) - usado pelo instalador
 #        para passar SERVER= ao msiexec (exigido pelo LaunchCondition do MSI)
 #        e pelo INSTALAR.ps1/atalhos para abrir o painel.
 #
@@ -9,7 +9,7 @@
 #   3) scan PARALELO de TODA a sub-rede (/24 da rota padrao) na porta configurada
 #      - TCP connect assincrono em TODOS os IPs de uma vez + espera global
 #        de 2s (antes: 254 IPs x timeout sequencial = minutos; e a faixa
-#        antiga 192.168.0.100-129 NAO cobria o servidor em .238 - o cliente
+#        antiga 192.168.0.100-129 NAO cobria o servidor em .94 - o cliente
 #        acabava apontando para 127.0.0.1 e NUNCA enviava dados)
 #      - so devolve IP cujo /actuator/health responder 200 (prova que e o
 #        Inventario TI de verdade, nao qualquer dispositivo com a porta aberta)

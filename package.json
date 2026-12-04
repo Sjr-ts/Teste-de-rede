@@ -6,7 +6,8 @@
   "private": true,
   "scripts": {
     "start": "node server.cjs",
-    "test": "node --test \"test/**/*.test.js\""
+    "test": "node --test \"test/**/*.test.js\"",
+    "validate:installer": "node scripts/validar-instalador.cjs"
   },
   "engines": {
     "node": ">=18"

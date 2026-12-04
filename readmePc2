@@ -29,7 +29,7 @@ Adicionado CRUD real em `server.cjs`: `GET /api/computadores/:id`, `POST /api/co
 
 `registrar-pc.ps1` não envia `atualizarIp`. Auto-registro agora: nome sempre; `find(ip)` só quando `atualizarIp===true`. Novo `.bat` + PC novo = novo cadastro; novo PC herdando IP antigo não vira troca. `auto-heal.ps1` envia `atualizarIp=true`, `nomePc=$env:COMPUTERNAME`, `ipAddress=novo`, mesmo PC atualiza IP, sem linha fantasma. `obterAlvos()` continua.
 
-`server-ip.txt=192.168.0.94`, `server-port.txt=4598`, `zabbix-senha.txt=zabbix`.
+`server-ip.txt=192.168.0.94`, `server-port.txt=4598`, `zabbix-senha.txt=zabbix`. Validação estática: `npm run validate:installer` confere todos os arquivos do instalador e proíbe `192.168.0.238`/`Monitor2026!`.
 
 ## Porta e GitHub
 
