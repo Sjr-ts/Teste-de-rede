@@ -168,6 +168,11 @@ if (Test-Path -LiteralPath $batOutFile) {
     $outLinhas = @(Get-Content -LiteralPath $batOutFile -ErrorAction SilentlyContinue | Where-Object { "$_".Trim() })
     if ($outLinhas.Count -gt 0 -and $batExit -ne 0) { $motivoFalha = $motivoFalha + ' ; stdout=' + ($outLinhas | Select-Object -Last 1) }
 }
+$msiLog = Join-Path $env:TEMP 'zabbix_msi.log'
+if ($motivoFalha -match 'MSI' -and (Test-Path -LiteralPath $msiLog)) {
+    $msiLinhas = @(Get-Content -LiteralPath $msiLog -ErrorAction SilentlyContinue | Where-Object { "$_".Trim() } | Select-Object -Last 3)
+    if ($msiLinhas.Count -gt 0) { $motivoFalha = $motivoFalha + ' ; msi=' + ($msiLinhas -join ' ; ') }
+}
 
 # ---------------------------------------------------------------- passo 4
 # Reutiliza o MESMO detect-server.ps1 do instalador (scan paralelo de toda a

@@ -141,8 +141,12 @@ if not errorlevel 1 goto :agente_ja_instalado
 call :log "[INFO] Instalando Zabbix Agent 2..."
 REM ZBX_SERVER ja foi detectado no inicio (antes do MSI) - o MSI exige SERVER=.
 call :log "[INFO] Usando SERVER=%ZBX_SERVER% na instalacao do MSI."
-msiexec /i "%MSI_PATH%" SERVER=%ZBX_SERVER% /qn /norestart /l*v "%TEMP%\zabbix_msi.log"
+msiexec /i "%MSI_PATH%" SERVER="%ZBX_SERVER%" /qn /norestart /l*v "%TEMP%\zabbix_msi.log"
 REM no nivel de topo %errorlevel% e avaliado em tempo de execucao ( correto )
+if %errorlevel% equ 0 goto :inst_ok
+if %errorlevel% equ 3010 goto :inst_ok
+call :log "[AVISO] MSI falhou (codigo %errorlevel%). Tentando instalacao sem propriedade SERVER; a config sera gravada depois."
+msiexec /i "%MSI_PATH%" /qn /norestart /l*v "%TEMP%\zabbix_msi.log"
 if %errorlevel% equ 0 goto :inst_ok
 if %errorlevel% equ 3010 goto :inst_ok
 goto :msi_erro
