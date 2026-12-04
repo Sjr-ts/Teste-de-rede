@@ -7,7 +7,7 @@ Data: 03/12/2026. Servidor oficial: `192.168.0.94`. Painel: `http://192.168.0.94
 - App UP na porta `4598`. `PORT=4598 node server.cjs` reinicia. Porta `9909` pertence a outra aplicação; não usar.
 - Login painel: `admin` / `admin123`.
 - Zabbix local: `http://127.0.0.1:8081`, `7.0.32`, `Admin` / `zabbix`, grupo `Inventario TI`, template `Windows by Zabbix agent active`, ação `8` com 5 operações.
-- `npm test`: 43/43. `npm audit`: 0 vulnerabilidades. `node --check` OK.
+- `npm test`: 43/43. `npm run test:isolado`: 18/18 em sandbox (CRUD, auto-registro, IP adaptativo, reativação, painel e proxy Zabbix). `npm audit`: 0 vulnerabilidades. `node --check` OK.
 - IP adaptativo mantido. Não quebrar.
 - `data.json` sincronizado.
 

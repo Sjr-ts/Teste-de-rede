@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node server.cjs",
     "test": "node --test \"test/**/*.test.js\"",
-    "validate:installer": "node scripts/validar-instalador.cjs"
+    "validate:installer": "node scripts/validar-instalador.cjs",
+    "test:isolado": "node scripts/teste-isolado.cjs"
   },
   "engines": {
     "node": ">=18"
