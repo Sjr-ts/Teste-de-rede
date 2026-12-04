@@ -35,4 +35,8 @@ Adicionado CRUD real em `server.cjs`: `GET /api/computadores/:id`, `POST /api/co
 
 `9909 -> 4598`. `iniciar-servidor.ps1`, `vigia-servidor.ps1`, `acesso-automatico.html`, `server-port.txt`, pinger, docs atualizados. `scripts/push-com-pat.sh`. `readmePc2` registra tudo.
 
+Auto-start na `.94`: serviço de usuário `teste-de-rede.service` (enabled, `Restart=always`, `PORT=4598`, `/home/transobra/Teste-de-rede/server.cjs`). O serviço antigo `inventario-ti.service` (porta 3030, outro projeto) foi preservado/restaurado. Se a sessão do usuário estiver ativa, o painel sobe sozinho.
+
+Descoberta sobre `.238` (04/12): host responde ping e ARP, mas portas `5903/8081/10050/10051` fechadas vistas da `.94`; itens do Zabbix local param de atualizar (~43 min). Ou seja, serviços/agente da `.238` estão parados ou firewall bloqueando; não há como validar a configuração da `.238` remotamente sem liberar acesso local/credenciais. O agente da `.238` reporta via `ServerActive` para `.94`; quando ativo, os itens voltam com `clock` recente.
+
 Commit final: `git add -A`, `git commit`, `git push origin main`; histórico recente inclui `37bd112`.
