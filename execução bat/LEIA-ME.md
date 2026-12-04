@@ -40,6 +40,8 @@ Tudo que é preciso estar na pasta (ela inteira):
 | `INSTALAR-1-CLIQUE.vbs` | **← entry point recomendado: instala oculto, sem piscar** |
 | `instalar-remoto.ps1` | Instala em outro PC da rede (ex.: 192.168.0.108) |
 | `verificar-agente.ps1` | Confirma se o agente de outro PC está conectado |
+| **`DESINSTALAR-1-CLIQUE.vbs`** | **← duplo-clique aqui: desinstala tudo (UAC uma vez, oculto)** |
+| `desinstalar.ps1` | Remove tarefas, serviço, MSI, config, atalhos, logs, cadastro no painel e host Zabbix |
 
 ## Logs (onde ver o que aconteceu)
 
@@ -48,6 +50,7 @@ Tudo que é preciso estar na pasta (ela inteira):
 | `instalar.log` (nesta pasta) | Tudo que o `INSTALAR.ps1` fez: elevação, servidor encontrado, painel aberto |
 | `%TEMP%\zabbix-install.log` | Cada passo do `instalar-tudo.bat` (admin, MSI, config, serviço) |
 | `%TEMP%\zabbix_msi.log` | Log verboso do Windows Installer (diagnóstico de falha de MSI) |
+| `desinstalar.log` (nesta pasta) | Tudo que o `DESINSTALAR-1-CLIQUE.vbs` removeu |
 
 ## Como abrir o painel (SEM digitar IP — o servidor muda por DHCP)
 

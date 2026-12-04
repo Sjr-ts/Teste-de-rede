@@ -12,6 +12,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 const arquivos = [
     'INSTALAR-1-CLIQUE.vbs', 'INSTALAR.cmd', 'INSTALAR.ps1', 'instalar-tudo.bat',
+    'DESINSTALAR-1-CLIQUE.vbs', 'desinstalar.ps1',
     'detect-server.ps1', 'gravar-config.ps1', 'registrar-pc.ps1', 'auto-heal.ps1',
     'verificar-agente.ps1', 'CRIAR-ATALHOS.ps1', 'instalar-remoto.ps1',
     'server-ip.txt', 'server-port.txt', 'zabbix-senha.txt', 'LEIA-ME.md'
@@ -41,6 +42,12 @@ check(reg.includes('server-port.txt'), 'registrar-pc deve usar server-port.txt')
 const heal = ler('auto-heal.ps1');
 check(heal.includes('atualizarIp = $true'), 'auto-heal deve enviar atualizarIp');
 check(heal.includes('$env:COMPUTERNAME'), 'auto-heal deve usar o nome real do PC');
+
+const des = ler('desinstalar.ps1');
+check(des.includes('Unregister-ScheduledTask'), 'desinstalar deve remover tarefas');
+check(des.includes('msiexec /x'), 'desinstalar deve remover o MSI');
+check(des.includes('-Method Delete'), 'desinstalar deve remover o cadastro no painel');
+check(des.includes('host.delete'), 'desinstalar deve remover o host Zabbix');
 
 const ver = ler('verificar-agente.ps1');
 check(ver.includes('server-ip.txt'), 'verificar-agente deve ler server-ip.txt');
