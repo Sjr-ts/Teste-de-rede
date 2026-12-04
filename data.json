@@ -23,7 +23,8 @@
       "ipAddress": "192.168.0.128",
       "status": "ATIVO",
       "dataCadastro": "2026-12-02T17:48:03.248Z",
-      "departamento": "TI"
+      "departamento": "TI",
+      "ativo": false
     }
   ],
   "manutencoes": [

@@ -2063,7 +2063,7 @@ function monRenderTabela(p) {
         let idadeInfo = '';
         const agoraTs = Date.now();
         const ultimoTs = l.ultimoHorario ? new Date(l.ultimoHorario).getTime() : 0;
-        const segundosDesdeUltima = ultimoTs ? Math.round((agoraTs - ultimoTs) / 1000) : null;
+        const segundosDesdeUltima = ultimoTs ? Math.max(0, Math.round((agoraTs - ultimoTs) / 1000)) : null;
         if (segundosDesdeUltima != null && segundosDesdeUltima > 60) {
             idadeInfo = '<span style="font-size:9px;color:var(--orange);" title="Última coleta há ' + segundosDesdeUltima + 's">⚠ ' + segundosDesdeUltima + 's</span>';
         } else if (segundosDesdeUltima != null) {

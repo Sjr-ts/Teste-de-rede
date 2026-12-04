@@ -154,6 +154,7 @@ function obterAlvos() {
             for (const c of (db.computadores || [])) {
                 const ip = (c.ipAddress || '').trim();
                 if (!ip || ip === '-' || ip === 'N/A') continue;
+                if (c.ativo === false) continue;
                 // Registro criado pelo instalador do agente so e alvo de
                 // monitoramento enquanto o agente existir. Sem ele, some da
                 // tabela (o cadastro no Inventario permanece para o suporte).
