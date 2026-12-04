@@ -1400,10 +1400,9 @@ app.options('/zabbix-api', (req, res) => {
 app.post('/zabbix-api', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
     res.set('Access-Control-Allow-Origin', '*');
     const body = (Buffer.isBuffer(req.body) ? req.body.toString('utf8') : JSON.stringify(req.body || {}));
-    // Usa o IP LAN (nao 127.0.0.1) porque o wslrelay ocupa 127.0.0.1:8081
-    // e interceptaria a chamada ao Zabbix (Docker publica em 0.0.0.0:8081).
+    // Zabbix local na .94: o proxy aponta para o Docker publicado em 8081.
     const options = {
-        hostname: '192.168.0.238',
+        hostname: '127.0.0.1',
         port: 8081,
         path: '/api_jsonrpc.php',
         method: 'POST',

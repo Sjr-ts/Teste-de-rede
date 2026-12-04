@@ -37,6 +37,10 @@ Adicionado CRUD real em `server.cjs`: `GET /api/computadores/:id`, `POST /api/co
 
 Auto-start na `.94`: serviço de usuário `teste-de-rede.service` (enabled, `Restart=always`, `PORT=4598`, `/home/transobra/Teste-de-rede/server.cjs`). O serviço antigo `inventario-ti.service` (porta 3030, outro projeto) foi preservado/restaurado. Se a sessão do usuário estiver ativa, o painel sobe sozinho.
 
+## .238 não é ponte
+
+Todos os envios vão direto para a `.94`: `server-ip.txt`, `server-port.txt`, `gravar-config.ps1` (`Server`/`ServerActive=<server-ip>`), `monitor/config.json`, `monitor/zabbix-config.json` e o proxy `/zabbix-api` em `server.cjs` apontam para o Zabbix local da `.94` (`127.0.0.1:8081`). `scripts/estabilizar-238.ps1` agora **remove** portproxy/firewall antigo; `192.168.0.238` é só um IP comum de PC, não servidor nem ponte. Clientes já instalados precisam ter o agente reconfigurado/reinstalado com `server-ip.txt=192.168.0.94` e `server-port.txt=4598`.
+
 Descoberta sobre `.238` (04/12): host responde ping e ARP, mas portas `5903/8081/10050/10051` fechadas vistas da `.94`; itens do Zabbix local param de atualizar (~43 min). Ou seja, serviços/agente da `.238` estão parados ou firewall bloqueando; não há como validar a configuração da `.238` remotamente sem liberar acesso local/credenciais. O agente da `.238` reporta via `ServerActive` para `.94`; quando ativo, os itens voltam com `clock` recente.
 
 Commit final: `git add -A`, `git commit`, `git push origin main`; histórico recente inclui `37bd112`.

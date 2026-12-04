@@ -62,19 +62,18 @@ foreach($nome in $nomes){
   } else { Write-Output ("  tarefa '$nome' ausente") }
 }
 
-Write-Output '=== Portproxy (deve continuar) ==='
+Write-Output '=== Portproxy (nao e mais usado: remover) ==='
 $pp = (netsh interface portproxy show all) | Where-Object { $_ -match '10051' }
-$pp | ForEach-Object { Write-Output ('  '+$_) }
-$ppText = ($pp -join "`n")
-if ($ppText -notmatch '192\.168\.0\.94' -or $ppText -notmatch '10051') {
-    netsh interface portproxy add v4tov4 listenaddress=192.168.0.238 listenport=10051 connectaddress=192.168.0.94 connectport=10051 | Out-Null
-    Write-Output '  portproxy 192.168.0.238:10051 -> 192.168.0.94:10051 CRIADO'
+$pp | ForEach-Object { Write-Output ('  encontrado: '+$_) }
+foreach($linha in $pp){
+    if($linha -match '(\d+\.\d+\.\d+\.\d+)\s+10051'){
+        netsh interface portproxy delete v4tov4 listenaddress=$matches[1] listenport=10051 | Out-Null
+        Write-Output ('  removido listenaddress='+$matches[1])
+    }
 }
 $regra = Get-NetFirewallRule -DisplayName 'Inventario TI - portproxy 10051' -ErrorAction SilentlyContinue
-if (-not $regra) {
-    New-NetFirewallRule -DisplayName 'Inventario TI - portproxy 10051' -Direction Inbound -Protocol TCP -LocalPort 10051 -Action Allow -RemoteAddress 192.168.0.108 | Out-Null
-    Write-Output '  firewall 10051 liberado para 192.168.0.108'
-}
+if($regra){ Remove-NetFirewallRule -DisplayName 'Inventario TI - portproxy 10051' -ErrorAction SilentlyContinue; Write-Output '  firewall portproxy removido' }
+Write-Output '  agentes devem apontar Server= e ServerActive= para 192.168.0.94 (reinstalar .bat nos clientes)'
 
 Write-Output '=== Zabbix server local (deve estar exited/no) ==='
 Write-Output ('  status='+(docker inspect zbx-server --format '{{.State.Status}}' 2>$null)+' restart='+(docker inspect zbx-server --format '{{.HostConfig.RestartPolicy.Name}}' 2>$null))

@@ -1,5 +1,9 @@
 # Instruções definitivas — servidor oficial `192.168.0.94:4598`
 
+> **Atenção:** a `.238` não é ponte nem servidor de envio. Todo agente deve
+> apontar `Server`/`ServerActive` para `192.168.0.94`. Referências antigas a
+> portproxy/proxy `.238` neste documento são histórico e não devem ser aplicadas.
+
 > **Propósito:** documento único para quem for operar/migrar a aplicação e o Zabbix.
 > Contém diagnóstico, correções aplicadas, passo a passo, validação e histórico.
 > Atualizado em 02/12/2026.
