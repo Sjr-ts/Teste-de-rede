@@ -153,11 +153,20 @@ foreach ($f in @($batOutFile, $batErrFile)) {
     if (Test-Path -LiteralPath $f) { $batOut += @(Get-Content -LiteralPath $f -ErrorAction SilentlyContinue) }
 }
 foreach ($l in $batOut) { if ("$l".Trim()) { Log ('  bat> ' + "$l".Trim()) } }
-Log "instalar-tudo.bat terminou (exit=$batExit)." $(if ($batExit -eq 0) { 'OK' } else { 'AVISO' })
+Log "instalar-tudo.bat terminou (exit=$batExit)." $(if ($batExit -eq 0) { 'OK' } else { 'ERRO' })
 
 # anexa o log proprio do bat (modo silent) para auditoria
+$motivoFalha = 'sem detalhe nos logs'
 if (Test-Path -LiteralPath $batLog) {
-    Get-Content -LiteralPath $batLog -ErrorAction SilentlyContinue | ForEach-Object { Log ('  zblog> ' + $_) }
+    $linhasBat = @(Get-Content -LiteralPath $batLog -ErrorAction SilentlyContinue)
+    $linhasBat | ForEach-Object { Log ('  zblog> ' + $_) }
+    $errosBat = @($linhasBat | Where-Object { $_ -match '\[ERRO\]' } | Select-Object -Last 2)
+    if ($errosBat.Count -gt 0) { $motivoFalha = ($errosBat -join ' ; ') }
+    elseif ($linhasBat.Count -gt 0) { $motivoFalha = ($linhasBat | Select-Object -Last 1) }
+}
+if (Test-Path -LiteralPath $batOutFile) {
+    $outLinhas = @(Get-Content -LiteralPath $batOutFile -ErrorAction SilentlyContinue | Where-Object { "$_".Trim() })
+    if ($outLinhas.Count -gt 0 -and $batExit -ne 0) { $motivoFalha = $motivoFalha + ' ; stdout=' + ($outLinhas | Select-Object -Last 1) }
 }
 
 # ---------------------------------------------------------------- passo 4
@@ -186,7 +195,10 @@ if ($server) {
 # ---------------------------------------------------------------- resumo
 Write-Host ''
 Write-Host '  ============================================================' -ForegroundColor Cyan
-if ($server) {
+if ($batExit -ne 0) {
+    Write-Host '   INSTALACAO FALHOU — motivo: ' + $motivoFalha -ForegroundColor Red
+    Write-Host '   Veja instalar-resultado.txt e instalar.log nesta pasta.' -ForegroundColor Yellow
+} elseif ($server) {
     Write-Host "   INSTALACAO E ACESSO CONCLUIDOS  |  Servidor: $server" -ForegroundColor Green
     Write-Host '   Zabbix:     http://' + ($server -replace 'http://','') + ':8081  (Admin / ' + $senhaZabbix + ')' -ForegroundColor Gray
     Write-Host '   Inventario: ' + $painel -ForegroundColor Gray
@@ -201,7 +213,7 @@ Write-Host ''
 # original esta esperando com -Wait e mostrara o resultado - pausar aqui
 # travaria as duas janelas para sempre.
 $estadoFinal = if ($batExit -ne 0) { 'ERRO' } elseif (-not $server) { 'AVISO' } else { 'OK' }
-$detalheFinal = 'batExit=' + $batExit + ' | servidor=' + $(if ($server) { $server } else { 'nao-encontrado' }) + ' | painel=' + $(if ($server) { 'aberto' } else { 'nao-aberto' })
+$detalheFinal = 'batExit=' + $batExit + ' | servidor=' + $(if ($server) { $server } else { 'nao-encontrado' }) + ' | painel=' + $(if ($server) { 'aberto' } else { 'nao-aberto' }) + ' | motivo=' + $motivoFalha
 Resultado $estadoFinal $detalheFinal
 
 if (-not $Elevado) { if ($estadoFinal -eq 'ERRO') { Finalizar 1 } else { Finalizar 0 } }

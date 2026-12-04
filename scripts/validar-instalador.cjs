@@ -25,6 +25,7 @@ check(ler('zabbix-senha.txt').trim() === 'zabbix', 'zabbix-senha.txt deve ser za
 
 const bat = ler('instalar-tudo.bat');
 check(ler('INSTALAR.ps1').includes('instalar-resultado.txt'), 'INSTALAR.ps1 deve gravar resultado final');
+check(ler('INSTALAR.ps1').includes('motivo='), 'resultado do instalador deve incluir o motivo da falha');
 check(ler('desinstalar.ps1').includes('desinstalar-resultado.txt'), 'desinstalar.ps1 deve gravar resultado final');
 check(bat.includes('SERVER=%ZBX_SERVER%'), 'MSI deve receber SERVER=%ZBX_SERVER%');
 check(bat.includes('gravar-config.ps1'), 'instalar-tudo deve chamar gravar-config.ps1');
