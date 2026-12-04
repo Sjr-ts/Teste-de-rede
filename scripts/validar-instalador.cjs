@@ -36,6 +36,8 @@ check(cfg.includes("'ServerActive=' + $Server"), 'gravar-config deve gravar Serv
 check(cfg.includes('server-ip.txt'), 'gravar-config deve aceitar server-ip.txt');
 
 const reg = ler('registrar-pc.ps1');
+check(bat.includes('registrar-pc.ps1" -Servidor %ZBX_SERVER%'), 'instalar-tudo deve passar o servidor ao registrar-pc');
+check(bat.includes('[ERRO] Auto-cadastro NAO confirmado'), 'instalar-tudo deve verificar o cadastro no painel');
 check(reg.includes('/api/computadores/auto-registro'), 'registrar-pc deve chamar auto-registro');
 check(reg.includes('server-port.txt'), 'registrar-pc deve usar server-port.txt');
 

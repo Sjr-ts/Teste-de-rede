@@ -189,13 +189,22 @@ REM ---- Auto-cadastro do PC no Inventario TI (dados REAIS do Windows) ----
 REM O script descobre o servidor sozinho e preenche somente campos vazios,
 REM preservando o que o suporte ja digitou na aba Computadores.
 if not exist "%SCRIPT_DIR%registrar-pc.ps1" goto :registro_fim
-call :log "[INFO] Cadastrando o PC no Inventario TI..."
-powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%SCRIPT_DIR%registrar-pc.ps1"
+call :log "[INFO] Cadastrando o PC no Inventario TI (servidor %ZBX_SERVER%:%ZBX_PORT%)..."
+powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%SCRIPT_DIR%registrar-pc.ps1" -Servidor %ZBX_SERVER%
+if errorlevel 1 goto :registro_retry
+goto :registro_verificar
+:registro_retry
+call :log "[AVISO] Auto-cadastro falhou - tentando novamente em 5s."
+ping -n 6 127.0.0.1 >nul 2>&1
+powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%SCRIPT_DIR%registrar-pc.ps1" -Servidor %ZBX_SERVER%
 if errorlevel 1 goto :registro_aviso
-call :log "[OK] PC cadastrado no Inventario TI com dados reais."
+:registro_verificar
+powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$sess=$null; $cred=@{username='admin';senha='admin123'}|ConvertTo-Json -Compress; $null=Invoke-WebRequest -SessionVariable sess -Uri ('http://%ZBX_SERVER%:%ZBX_PORT%/api/auth/login') -Method Post -ContentType 'application/json' -Body $cred -TimeoutSec 10; $d=Invoke-RestMethod -WebSession $sess -Uri ('http://%ZBX_SERVER%:%ZBX_PORT%/api/data') -TimeoutSec 15; $c=@($d.computadores | Where-Object {$_.nomePc -eq $env:COMPUTERNAME}); if($c.Count -gt 0){exit 0}else{exit 1}"
+if errorlevel 1 goto :registro_aviso
+call :log "[OK] PC cadastrado e confirmado no painel: %COMPUTERNAME%"
 goto :registro_fim
 :registro_aviso
-call :log "[AVISO] Auto-cadastro falhou - complete manualmente na aba Computadores."
+call :log "[ERRO] Auto-cadastro NAO confirmado no painel - veja %TEMP%\zabbix-registro-pc.log."
 :registro_fim
 
 REM ---- Atalhos na Area de Trabalho (abram painel sem depender de IP) ----

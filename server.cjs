@@ -521,6 +521,7 @@ app.post('/api/computadores/auto-registro', (req, res) => {
         const comps = Array.isArray(db.computadores) ? db.computadores : [];
         const norm = s => String(s || '').toUpperCase().trim();
         let comp = comps.find(c => norm(c.nomePc) === norm(nome));
+        const porNome = !!comp;
         if (!comp && b.atualizarIp === true && ip) comp = comps.find(c => norm(c.ipAddress) === norm(ip));
         let criado = false;
         if (!comp) {
@@ -544,12 +545,13 @@ app.post('/api/computadores/auto-registro', (req, res) => {
             const v = b[k] != null ? String(b[k]).trim() : '';
             if (v && (comp[k] == null || comp[k] === '')) { comp[k] = v; atualizados.push(k); }
         }
-        if (b.atualizarIp === true && ip) {
+        if ((porNome || b.atualizarIp === true) && ip) {
             if (String(comp.ipAddress || '').trim() !== ip) {
                 comp.ipAddress = ip;
                 if (atualizados.indexOf('ipAddress') === -1) atualizados.push('ipAddress');
             }
         } else if (!comp.ipAddress && ip) { comp.ipAddress = ip; atualizados.push('ipAddress'); }
+        if (comp.ativo === false) { comp.ativo = true; atualizados.push('ativo'); }
         if (!Array.isArray(db.logs)) db.logs = [];
         db.logs.unshift({
             id: db.logs.reduce((m, l) => Math.max(m, Number(l.id) || 0), 0) + 1,
