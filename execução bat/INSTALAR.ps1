@@ -23,6 +23,7 @@ param(
 $ErrorActionPreference = 'Continue'
 $scriptDir = Split-Path -Parent $PSCommandPath
 $logPath = Join-Path $scriptDir 'instalar.log'
+$resultadoPath = Join-Path $scriptDir 'instalar-resultado.txt'
 
 # Porta do painel (padrão 5903; server-port.txt permite 4598)
 $portaPainel = 5903
@@ -47,6 +48,12 @@ function Log([string]$msg, [string]$level = 'INFO') {
     Write-Host $line
 }
 
+function Resultado([string]$status, [string]$detalhe) {
+    $linha = '[{0}] STATUS={1} | {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $status, $detalhe
+    try { Set-Content -LiteralPath $resultadoPath -Value $linha -Encoding UTF8 } catch { }
+    Log $linha 'RESULT'
+}
+
 function EhAdmin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     $p = New-Object Security.Principal.WindowsPrincipal($id)
@@ -56,7 +63,9 @@ function EhAdmin {
 # Modo oculto: nunca pede Enter (nao ha console) e abre o log para leitura.
 function Finalizar([int]$codigo) {
     if ($Oculto) {
-        try { Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$logPath`"" -ErrorAction Stop } catch {}
+        $abrir = $logPath
+        if (Test-Path -LiteralPath $resultadoPath) { $abrir = $resultadoPath }
+        try { Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$abrir`"" -ErrorAction Stop } catch {}
     } else {
         Read-Host '  Pressione Enter para fechar'
     }
@@ -69,6 +78,7 @@ Log "usuario   = $([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
 
 # ---------------------------------------------------------------- passo 1/2
 if (-not (EhAdmin)) {
+    Resultado 'AGUARDANDO' 'Aguardando elevacao UAC'
     Log 'Nao-admin detectado. Solicitando elevacao (UAC)...' 'AVISO'
     # -WindowStyle Hidden: o processo elevado NAO abre console (sem flicker).
     $argList = @('-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Elevado')
@@ -87,6 +97,7 @@ if (-not (EhAdmin)) {
         $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -PassThru -Wait
         $rc = $p.ExitCode
         Log "Elevacao OK (PID=$($p.Id)). Instalacao elevada terminou (exit=$rc)." $(if ($rc -eq 0) { 'OK' } else { 'AVISO' })
+        if (Test-Path -LiteralPath $resultadoPath) { Log ('Resultado final: ' + (Get-Content -LiteralPath $resultadoPath -Raw).Trim()) 'RESULT' }
         Write-Host ''
         if ($rc -eq 0) {
             Write-Host '  ================================================' -ForegroundColor Green
@@ -102,6 +113,7 @@ if (-not (EhAdmin)) {
         }
         Write-Host ''
     } catch {
+        Resultado 'ERRO' ('Elevacao recusada: ' + $_.Exception.Message)
         Log "Elevacao RECUSADA ou falhou: $($_.Exception.Message)" 'ERRO'
         Write-Host ''
         Write-Host '  A elevacao foi recusada (UAC) ou falhou.' -ForegroundColor Red
@@ -116,6 +128,7 @@ Log "Administrador CONFIRMADO ($([Security.Principal.WindowsIdentity]::GetCurren
 # ---------------------------------------------------------------- passo 3
 $bat = Join-Path $scriptDir 'instalar-tudo.bat'
 if (-not (Test-Path -LiteralPath $bat)) {
+    Resultado 'ERRO' ('instalar-tudo.bat ausente: ' + $bat)
     Log "instalar-tudo.bat NAO encontrado em: $bat" 'ERRO'
     Write-Host '  ERRO: instalar-tudo.bat nao encontrado ao lado deste arquivo.' -ForegroundColor Red
     Finalizar 1
@@ -187,4 +200,8 @@ Write-Host ''
 # So pausa se for a janela UNICA (sem -Elevado). Com -Elevado, a janela
 # original esta esperando com -Wait e mostrara o resultado - pausar aqui
 # travaria as duas janelas para sempre.
-if (-not $Elevado) { Finalizar 0 }
+$estadoFinal = if ($batExit -ne 0) { 'ERRO' } elseif (-not $server) { 'AVISO' } else { 'OK' }
+$detalheFinal = 'batExit=' + $batExit + ' | servidor=' + $(if ($server) { $server } else { 'nao-encontrado' }) + ' | painel=' + $(if ($server) { 'aberto' } else { 'nao-aberto' })
+Resultado $estadoFinal $detalheFinal
+
+if (-not $Elevado) { if ($estadoFinal -eq 'ERRO') { Finalizar 1 } else { Finalizar 0 } }

@@ -51,6 +51,8 @@ Tudo que é preciso estar na pasta (ela inteira):
 | `%TEMP%\zabbix-install.log` | Cada passo do `instalar-tudo.bat` (admin, MSI, config, serviço) |
 | `%TEMP%\zabbix_msi.log` | Log verboso do Windows Installer (diagnóstico de falha de MSI) |
 | `desinstalar.log` (nesta pasta) | Tudo que o `DESINSTALAR-1-CLIQUE.vbs` removeu |
+| `instalar-resultado.txt` (nesta pasta) | Resultado final do instalador (STATUS=OK/ERRO/AVISO) |
+| `desinstalar-resultado.txt` (nesta pasta) | Resultado final do desinstalador (STATUS=OK/ERRO) |
 
 ## Como abrir o painel (SEM digitar IP — o servidor muda por DHCP)
 

@@ -3,12 +3,19 @@ param([switch]$Elevado, [switch]$Oculto)
 $ErrorActionPreference = 'Continue'
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $log = Join-Path $dir 'desinstalar.log'
+$resultadoPath = Join-Path $dir 'desinstalar-resultado.txt'
 
 function Log([string]$msg, [string]$level = 'INFO') {
     $linha = '[{0}] [{1,-5}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $level, $msg
     try { Add-Content -LiteralPath $log -Value $linha -Encoding UTF8 } catch { }
     Write-Output $linha
 }
+function Resultado([string]$status, [string]$detalhe) {
+    $linha = '[{0}] STATUS={1} | {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $status, $detalhe
+    try { Set-Content -LiteralPath $resultadoPath -Value $linha -Encoding UTF8 } catch { }
+    Log $linha 'RESULT'
+}
+
 function EhAdmin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     $p = New-Object Security.Principal.WindowsPrincipal($id)
@@ -16,7 +23,9 @@ function EhAdmin {
 }
 function Finalizar([int]$codigo) {
     if ($Oculto) {
-        try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $log + '"') -ErrorAction Stop } catch { }
+        $abrir = $log
+        if (Test-Path -LiteralPath $resultadoPath) { $abrir = $resultadoPath }
+        try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $abrir + '"') -ErrorAction Stop } catch { }
     }
     exit $codigo
 }
@@ -30,16 +39,20 @@ function LerTxt([string]$nome, [string]$padrao) {
 }
 
 Log '=== DESINSTALADOR INVENTARIO TI - 1 CLIQUE ==='
+Resultado 'EM_ANDAMENTO' 'Iniciando desinstalacao'
 Log ("pasta: " + $dir)
 
 if (-not (EhAdmin)) {
+    Resultado 'AGUARDANDO' 'Aguardando elevacao UAC'
     Log 'Nao-admin. Solicitando UAC...' 'AVISO'
     $argList = @('-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-Elevado')
     if ($Oculto) { $argList += '-Oculto' }
     try {
         $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -PassThru -Wait
         Log ("Elevacao OK. Processo elevado terminou (exit=" + $p.ExitCode + ").")
+        if (Test-Path -LiteralPath $resultadoPath) { Log ('Resultado final: ' + (Get-Content -LiteralPath $resultadoPath -Raw).Trim()) 'RESULT' }
     } catch {
+        Resultado 'ERRO' ('Elevacao recusada: ' + $_.Exception.Message)
         Log ("Elevacao recusada ou falhou: " + $_.Exception.Message) 'ERRO'
     }
     Finalizar 0
@@ -53,17 +66,20 @@ $tarefas = @(
     'ZabbixAgent-SilentInstall', 'ZabbixAgent-SilentLogon',
     'InventarioTI-Vigia-Servidor'
 )
+$tarefasRemovidas = 0
 foreach ($t in $tarefas) {
     $task = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
     if ($task) {
         try {
             Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction Stop
+            $tarefasRemovidas++
             Log ("Tarefa removida: " + $t)
         } catch { Log ("Falha ao remover tarefa " + $t + ": " + $_.Exception.Message) 'AVISO' }
     }
 }
 foreach ($task in (Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'ZabbixAgent-*' -or $_.TaskName -like 'InventarioTI-*' })) {
-    try { Unregister-ScheduledTask -TaskName $task.TaskName -Confirm:$false -ErrorAction Stop; Log ("Tarefa removida: " + $task.TaskName) } catch {}
+    try { Unregister-ScheduledTask -TaskName $task.TaskName -Confirm:$false -ErrorAction Stop; $tarefasRemovidas++
+        Log ("Tarefa removida: " + $task.TaskName) } catch {}
 }
 
 Log 'Parando servico Zabbix Agent 2...'
@@ -72,7 +88,7 @@ net stop 'Zabbix Agent 2' > $null 2>&1
 $msi = Join-Path $dir 'zabbix_agent2-7.0.31-windows-amd64-openssl.msi'
 if (Test-Path -LiteralPath $msi) {
     Log 'Desinstalando pelo MSI baixado...'
-    msiexec /x "`"$msi`"" /qn /norestart /l*v "$env:TEMP\zabbix_uninstall_msi.log" | Out-Null
+    msiexec /x "$msi" /qn /norestart /l*v "$env:TEMP\zabbix_uninstall_msi.log" | Out-Null
 } else {
     Log 'MSI ausente; procurando GUID no registro...'
     $chaves = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')
@@ -123,12 +139,17 @@ foreach ($vbs in @('ABRIR-PAINEL.vbs', 'ABRIR-ZABBIX.vbs')) {
     $p = Join-Path $dir $vbs
     if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop; Log ("Removido: " + $vbs) } catch {} }
 }
-if (Test-Path -LiteralPath $msi) { try { Remove-Item -LiteralPath $msi -Force -ErrorAction Stop; Log 'MSI baixado removido' } catch {} }
+if (Test-Path -LiteralPath $msi) { try { Remove-Item -LiteralPath $msi -Force -ErrorAction Stop; $msiRemovido = $true
+    Log 'MSI baixado removido' } catch {} }
 
 foreach ($nome in @('zabbix-install.log', 'zabbix_msi.log', 'zabbix-registro-pc.log', 'zabbix-selfheal.log', 'zbx-schtasks.log', 'inv-ip-detectado.txt', 'zabbix_uninstall_msi.log')) {
     $p = Join-Path $env:TEMP $nome
     if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop } catch {} }
 }
+
+$msiRemovido = $false
+$cadastroRemovido = 'ausente'
+$hostRemovido = 'ausente'
 
 $servidor = LerTxt 'server-ip.txt' '192.168.0.94'
 $porta = [int](LerTxt 'server-port.txt' '4598')
@@ -142,6 +163,7 @@ try {
     $comp = $db.computadores | Where-Object { $_.nomePc -eq $env:COMPUTERNAME } | Select-Object -First 1
     if ($comp) {
         Invoke-RestMethod -WebSession $sess -Uri ("http://" + $servidor + ":" + $porta + "/api/computadores/" + $comp.id) -Method Delete -TimeoutSec 15 | Out-Null
+        $cadastroRemovido = $comp.nomePc
         Log ("Cadastro removido no painel: " + $comp.nomePc + " (id " + $comp.id + ")")
     } else { Log 'Cadastro deste PC nao encontrado no painel.' 'AVISO' }
 } catch { Log ("Falha ao remover cadastro no painel: " + $_.Exception.Message) 'AVISO' }
@@ -164,10 +186,13 @@ if ($token) {
             $ids = @($hosts | ForEach-Object { $_.hostid })
             $b3 = @{ jsonrpc = '2.0'; method = 'host.delete'; params = $ids; id = 3; auth = $token } | ConvertTo-Json -Compress
             Invoke-RestMethod -Uri $apiOk -Method Post -Body $b3 -ContentType 'application/json-rpc' -TimeoutSec 15 | Out-Null
+            $hostRemovido = $env:COMPUTERNAME
             Log ("Host Zabbix removido: " + $env:COMPUTERNAME)
         } else { Log 'Host Zabbix nao encontrado.' 'AVISO' }
     } catch { Log ("Falha ao remover host Zabbix: " + $_.Exception.Message) 'AVISO' }
 } else { Log 'Nao foi possivel autenticar na API do Zabbix para remover o host.' 'AVISO' }
 
+$detalheFinal = 'tarefas=' + $tarefasRemovidas + ' | msi=' + $(if ($msiRemovido) { 'removido' } else { 'ausente' }) + ' | cadastro=' + $cadastroRemovido + ' | host=' + $hostRemovido
+Resultado 'OK' $detalheFinal
 Log '=== DESINSTALACAO CONCLUIDA ==='
 Finalizar 0
