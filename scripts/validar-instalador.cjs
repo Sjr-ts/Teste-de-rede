@@ -156,6 +156,32 @@ for (const nome of ['INSTALAR.ps1', 'detect-server.ps1', 'CRIAR-ATALHOS.ps1', 'r
     const txt = ler(nome);
     check(txt.includes('server-port.txt'), nome + ' deve ler server-port.txt');
 }
+// ================= FIM DE LINHA CRLF (cmd.exe EXIGE em .bat) =================
+// Bug real: pasta copiada via ZIP com .bat em LF -> CMD trunca comandos
+// ('et', 'f', 'itle'...) e nada roda. Todo script Windows precisa CRLF e
+// .gitattributes precisa preservar (-text) para checkout E Download ZIP.
+const repoRoot = path.join(root, '..');
+check(fs.existsSync(path.join(repoRoot, '.gitattributes')), '.gitattributes em falta na raiz do repo');
+const attr = fs.readFileSync(path.join(repoRoot, '.gitattributes'), 'utf8');
+check(/\*\.bat\s+-text/.test(attr), '.gitattributes deve preservar CRLF em *.bat (-text)');
+check(/\*\.cmd\s+-text/.test(attr), '.gitattributes deve preservar CRLF em *.cmd (-text)');
+check(/\*\.vbs\s+-text/.test(attr), '.gitattributes deve preservar CRLF em *.vbs (-text)');
+check(/\*\.ps1\s+-text/.test(attr), '.gitattributes deve preservar CRLF em *.ps1 (-text)');
+
+function contaSemCRLF(nome) {
+    const raw = fs.readFileSync(path.join(root, nome), 'utf8');
+    const lf = (raw.match(/\n/g) || []).length;
+    const crlf = (raw.match(/\r\n/g) || []).length;
+    return { lf, crlf, soltos: lf - crlf };
+}
+for (const nome of ['instalar-tudo.bat', 'INSTALAR.cmd', 'INSTALAR-1-CLIQUE.vbs', 'DESINSTALAR-1-CLIQUE.vbs',
+    'INSTALAR.ps1', 'desinstalar.ps1', 'instalar-msi.ps1', 'gravar-config.ps1', 'registrar-pc.ps1',
+    'detect-server.ps1', 'auto-heal.ps1', 'CRIAR-ATALHOS.ps1']) {
+    const r = contaSemCRLF(nome);
+    check(r.lf > 0, nome + ' vazio?');
+    check(r.soltos === 0, nome + ': ' + r.soltos + ' linha(s) sem CRLF (Windows; empacotar com \r\n). LF=' + r.lf + ' CRLF=' + r.crlf);
+}
+
 for (const nome of arquivos) {
     const txt = ler(nome);
     check(!txt.includes('Monitor2026!'), 'senha antiga em ' + nome);

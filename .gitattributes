@@ -1,0 +1,21 @@
+# ===========================================================================
+#  Fins de linha
+#  Arquivos WINDOWS precisam CRLF (\r\n).
+#    *.bat   cmd.exe EXIGE CRLF - com LF os comandos sao cortados e NAO rodam
+#    *.cmd   idem
+#    *.vbs   WScript/CScript leem melhor com CRLF
+#    *.ps1   Windows PowerShell 5.1 mais seguro com CRLF
+#
+#  -text desativa a normalizacao do Git: o blob salvo JA e CRLF e um
+#  checkout OU um "Download ZIP" entrega o arquivo com CRLF pronto.
+#  (com text/eol apenas checkouts git converteriam; ZIP serviria LF.)
+# ===========================================================================
+*.bat   -text
+*.cmd   -text
+*.vbs   -text
+*.ps1   -text
+*.psm1  -text
+*.psd1  -text
+
+# Batch que roda em Linux tambem? (nenhum aqui) - tudo mais normaliza
+*.sh    text eol=lf
