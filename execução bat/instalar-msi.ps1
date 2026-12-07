@@ -59,9 +59,13 @@ function Obter-ProductCode {
 
 function Executar-Msi([string[]]$argms, [string]$rotulo) {
     $logLocal = if ($LogPath) { Join-Path (Split-Path -Parent $LogPath) 'zabbix_msi.log' } else { Join-Path $env:TEMP 'zabbix_msi.log' }
-    $args = @('/i', $MsiPath) + $argms + @('/qn', '/norestart', '/l*v', $logLocal)
-    Log ("MSI " + $rotulo + ": msiexec " + ($args -join ' '))
-    $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList $args -Wait -PassThru -WindowStyle Hidden
+    # IMPORTANTE: Start-Process -ArgumentList NAO adiciona aspas. O caminho do
+    # MSI costuma ter espaco ("execução bat") e o TEMP do usuario tambem pode
+    # ter ("C:\Users\John Doe\..."). Sem aspas o msiexec recebe linha quebrada
+    # e retorna 1639/1603. Por isso os caminhos sao citados manualmente.
+    $argList = @('/i', ('"' + $MsiPath + '"')) + $argms + @('/qn', '/norestart', '/l*v', ('"' + $logLocal + '"'))
+    Log ("MSI " + $rotulo + ": msiexec " + ($argList -join ' '))
+    $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList $argList -Wait -PassThru -WindowStyle Hidden
     $rc = $p.ExitCode
     Log ("MSI " + $rotulo + " retornou " + $rc)
     return $rc
@@ -81,7 +85,8 @@ if ($guid) {
         Log 'ERRO: Installer ocupado antes do /x.'
         exit 1618
     }
-    $rx = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $guid, '/qn', '/norestart') -Wait -PassThru -WindowStyle Hidden
+    $rxLog = '"' + (Join-Path $env:TEMP 'zabbix_msi.log') + '"'
+    $rx = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $guid, '/qn', '/norestart', '/l*v', $rxLog) -Wait -PassThru -WindowStyle Hidden
     Log ("msiexec /x retornou " + $rx.ExitCode)
     Start-Sleep -Seconds 2
 }

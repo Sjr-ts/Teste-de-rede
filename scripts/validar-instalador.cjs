@@ -35,7 +35,15 @@ check(msiPs.includes('Esperar-InstallerLivre'), 'instalar-msi.ps1 deve esperar o
 check(msiPs.includes('1618'), 'instalar-msi.ps1 deve tratar 1618');
 check(msiPs.includes('Obter-ProductCode'), 'instalar-msi.ps1 deve desinstalar o produto anterior');
 check(msiPs.includes('SERVER='), 'instalar-msi.ps1 deve aceitar SERVER');
+// Regressao: Start-Process nao adiciona aspas - caminho com "execução bat" quebrava o msiexec
+check(msiPs.includes("(\"'\" + $MsiPath + \"'\")") || msiPs.includes(`('"' + $MsiPath + '"')`), 'instalar-msi.ps1 deve citar o caminho do MSI');
+check(!/\$args\s*=/.test(msiPs), 'instalar-msi.ps1 nao deve usar a variavel automatica $args');
 check(ler('INSTALAR.ps1').includes('msi='), 'resultado deve incluir trecho do log do MSI');
+// Regressao: saida elevada devia sempre 0 (mostrava CONCLUIDOS em falha)
+const instPs = ler('INSTALAR.ps1');
+check(instPs.includes('$saida'), 'INSTALAR.ps1 deve calcular codigo de saida');
+check(instPs.includes('exit $saida'), 'INSTALAR.ps1 deve sair com o codigo real');
+check(instPs.includes('INSTALACAO FALHOU'), 'INSTALAR.ps1 deve mostrar falha de verdade');
 check(bat.includes('gravar-config.ps1'), 'instalar-tudo deve chamar gravar-config.ps1');
 check(bat.includes('registrar-pc.ps1'), 'instalar-tudo deve chamar registrar-pc.ps1');
 check(!bat.includes('Monitor2026!'), 'senha antiga no .bat');
@@ -64,6 +72,13 @@ check(des.includes('Remove-Item -LiteralPath $confDir -Recurse'), 'desinstalar d
 check(des.includes('svcRemovido'), 'desinstalar deve reportar servico');
 check(des.includes('-Method Delete'), 'desinstalar deve remover o cadastro no painel');
 check(des.includes('host.delete'), 'desinstalar deve remover o host Zabbix');
+// Regressao: $svcRemovido/$dirRemovido eram resetados DEPOIS da remocao
+const iniSvc = des.indexOf("$svcRemovido = 'ausente'");
+const fimSvc = des.lastIndexOf("$svcRemovido = 'ausente'");
+check(iniSvc >= 0 && iniSvc === fimSvc, 'desinstalar nao deve resetar $svcRemovido no final');
+check(des.indexOf('$svcRemovido') < des.indexOf("sc.exe delete"), '$svcRemovido deve ser iniciado antes da remocao');
+// Regressao: log do msiexec /x sem aspas quebrava com TEMP com espaco
+check(des.includes('$msiLogPath'), 'desinstalar deve citar o caminho do log do msiexec');
 
 const ver = ler('verificar-agente.ps1');
 check(ver.includes('server-ip.txt'), 'verificar-agente deve ler server-ip.txt');

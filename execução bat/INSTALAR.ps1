@@ -92,27 +92,36 @@ if (-not (EhAdmin)) {
     Write-Host '   terminar - nao feche nada.' -ForegroundColor Gray
     Write-Host '  ================================================' -ForegroundColor Cyan
     Write-Host ''
+    $rcElev = 1
     try {
         # -Wait: esta janela ESPERA a instalacao elevada terminar (nao fecha cedo)
         $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -PassThru -Wait
-        $rc = $p.ExitCode
-        Log "Elevacao OK (PID=$($p.Id)). Instalacao elevada terminou (exit=$rc)." $(if ($rc -eq 0) { 'OK' } else { 'AVISO' })
+        $rcElev = $p.ExitCode
+        Log "Elevacao OK (PID=$($p.Id)). Instalacao elevada terminou (exit=$rcElev)." $(if ($rcElev -eq 0) { 'OK' } else { 'ERRO' })
         if (Test-Path -LiteralPath $resultadoPath) { Log ('Resultado final: ' + (Get-Content -LiteralPath $resultadoPath -Raw).Trim()) 'RESULT' }
         Write-Host ''
-        if ($rc -eq 0) {
+        if ($rcElev -eq 0) {
             Write-Host '  ================================================' -ForegroundColor Green
             Write-Host '   INSTALACAO E ACESSO CONCLUIDOS!' -ForegroundColor Green
             Write-Host '   Se o painel nao abriu, clique no atalho' -ForegroundColor Gray
             Write-Host '   INVENTARIO TI na Area de Trabalho.' -ForegroundColor Gray
             Write-Host '  ================================================' -ForegroundColor Green
         } else {
-            Write-Host '  ================================================' -ForegroundColor Yellow
-            Write-Host "   Instalacao terminou com aviso (exit=$rc)." -ForegroundColor Yellow
-            Write-Host '   Veja instalar.log nesta pasta para detalhes.' -ForegroundColor Yellow
-            Write-Host '  ================================================' -ForegroundColor Yellow
+            Write-Host '  ================================================' -ForegroundColor Red
+            Write-Host "   INSTALACAO FALHOU (exit=$rcElev)." -ForegroundColor Red
+            # Mostra o motivo real lido do resultado (o usuario nao precisa abrir arquivo)
+            if (Test-Path -LiteralPath $resultadoPath) {
+                $linhaRes = (Get-Content -LiteralPath $resultadoPath -TotalCount 1 -ErrorAction SilentlyContinue)
+                if ($linhaRes -and "$linhaRes" -match 'motivo=(.+)$') {
+                    Write-Host ('   Motivo: ' + $Matches[1]) -ForegroundColor Yellow
+                }
+            }
+            Write-Host '   Veja instalar-resultado.txt e instalar.log nesta pasta.' -ForegroundColor Yellow
+            Write-Host '  ================================================' -ForegroundColor Red
         }
         Write-Host ''
     } catch {
+        $rcElev = 1
         Resultado 'ERRO' ('Elevacao recusada: ' + $_.Exception.Message)
         Log "Elevacao RECUSADA ou falhou: $($_.Exception.Message)" 'ERRO'
         Write-Host ''
@@ -120,7 +129,8 @@ if (-not (EhAdmin)) {
         Write-Host '  Execute como Administrador (botao direito).' -ForegroundColor Red
         Write-Host ''
     }
-    Finalizar 0
+    # Codigo de saida reflete o resultado real (antes era sempre 0).
+    Finalizar $(if ($rcElev -eq 0) { 0 } else { 1 })
 }
 
 Log "Administrador CONFIRMADO ($([Security.Principal.WindowsIdentity]::GetCurrent().Name))." 'OK'
@@ -216,11 +226,25 @@ if ($batExit -ne 0) {
 Write-Host '   Log completo: instalar.log (ao lado deste arquivo)' -ForegroundColor Gray
 Write-Host '  ============================================================' -ForegroundColor Cyan
 Write-Host ''
-# So pausa se for a janela UNICA (sem -Elevado). Com -Elevado, a janela
-# original esta esperando com -Wait e mostrara o resultado - pausar aqui
-# travaria as duas janelas para sempre.
+# Pausa/read e saida: ver bloco final ($saida). Com -Elevado a janela original
+# espera com -Wait e mostrara o resultado com o codigo REAL de saida.
 $estadoFinal = if ($batExit -ne 0) { 'ERRO' } elseif (-not $server) { 'AVISO' } else { 'OK' }
 $detalheFinal = 'batExit=' + $batExit + ' | servidor=' + $(if ($server) { $server } else { 'nao-encontrado' }) + ' | painel=' + $(if ($server) { 'aberto' } else { 'nao-aberto' }) + ' | motivo=' + $motivoFalha
 Resultado $estadoFinal $detalheFinal
 
-if (-not $Elevado) { if ($estadoFinal -eq 'ERRO') { Finalizar 1 } else { Finalizar 0 } }
+# Codigo de saida CORRETO em qualquer modo. Antes, no modo -Elevado, o script
+# simplesmente caia no fim e retornava 0 - a janela original (esperando com
+# -Wait) via exit=0 e mostrava "CONCLUIDOS" mesmo com batExit=1.
+$saida = if ($estadoFinal -eq 'ERRO') { 1 } else { 0 }
+# Notepad abre UMA vez: na janela original (nao elevada). A elevada nao abre
+# para nao duplicar, pois a original continua esperando com -Wait.
+if ($Oculto -and -not $Elevado) {
+    $abrir = $logPath
+    if (Test-Path -LiteralPath $resultadoPath) { $abrir = $resultadoPath }
+    try { Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$abrir`"" -ErrorAction Stop } catch {}
+}
+if (-not $Elevado) {
+    if (-not $Oculto) { Read-Host '  Pressione Enter para fechar' }
+    exit $saida
+}
+exit $saida

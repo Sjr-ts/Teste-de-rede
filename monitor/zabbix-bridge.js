@@ -1527,7 +1527,7 @@ async function dadosCompletosZabbix() {
         // Busca todos os itens relevantes de todos os hosts de uma vez
         const itens = await authCall('item.get', {
             hostids: hostids,
-            output: ['itemid', 'hostid', 'name', 'key_', 'lastvalue', 'lastclock', 'units', 'state'],
+            output: ['itemid', 'hostid', 'name', 'key_', 'lastvalue', 'lastclock', 'units', 'state', 'type'],
             filter: {}
         });
 
@@ -1569,30 +1569,63 @@ async function dadosCompletosZabbix() {
                 gpuModelo: null,
                 disponivel: null,
                 latenciaMs: null,
-                perdaPct: null
+                perdaPct: null,
+                // Frescor POR METRICA (epoch s). Um item calculado (ex. vm.memory.util)
+                // renova sozinho a cada 1s mesmo sem o agente reportar; se usassemos
+                // so o MAX global, ele "contaminaria" CPU/disco/uptime velhos e o
+                // painel mostraria 0% como se fosse dado real.
+                _relogios: {}
             };
+
+            // SO itens coletados NO PC marcam frescor:
+            //  - type 7  = Zabbix agent (active)  -> dados vindos do agente
+            //  - type 0  = Zabbix agent (passive) -> idem
+            // EXCLUIDOS de proposito:
+            //  - type 15 = calculado (formula)   -> reavalia sozinho, lastclock mente
+            //  - type 18 = dependente            -> herda, lastclock nao prova coleta
+            //  - type 3  = simple check (ICMP)   -> feito pelo SERVIDOR, PC pode estar
+            //                                       com agente morto e respondendo ping
+            //  - type 5  = interno do Zabbix     -> calculado pelo servidor
+            function ehItemAgente(it) {
+                const t = it.type;
+                return t === 7 || t === '7' || t === 0 || t === '0';
+            }
+
+            // Registra o lastclock do item que forneceu a metrica `nome`.
+            // So itens do agente marcam. Registra INCLUSIVE lastclock 0 (item que
+            // nunca reportou): assim metricaFresca distingue "item existe mas nao
+            // coletou" (false) de "metrica nao veio deste host" (fallback).
+            function marcar(nome, it) {
+                if (!ehItemAgente(it)) return;
+                if (it.lastclock === undefined || it.lastclock === null || it.lastclock === '') return;
+                const lc = parseInt(it.lastclock, 10);
+                if (isNaN(lc)) return;
+                const atual = metricas._relogios[nome];
+                if (atual === undefined || lc > atual) metricas._relogios[nome] = lc;
+            }
 
             for (const it of itensHost) {
                 const key = (it.key_ || '').toLowerCase();
                 const val = it.lastvalue;
                 const numVal = parseFloat(val);
-                // Rastreia o lastclock mais recente entre os itens realmente usados
-                if (it.lastclock) {
+                // Max global TAMBEM so de itens do agente (fallback das metricas
+                // derivadas: ram=calculado, disco=dependente — herdam do agente).
+                if (ehItemAgente(it) && it.lastclock) {
                     const lc = parseInt(it.lastclock, 10);
                     if (!isNaN(lc)) metricas._lastclock = Math.max(metricas._lastclock || 0, lc);
                 }
 
                 if (key.includes('processor utility')) {
-                    if (!isNaN(numVal)) { metricas.cpu = Math.round(numVal * 10) / 10; metricas._cpuUtility = true; metricas._cpuInstant = true; }
+                    if (!isNaN(numVal)) { metricas.cpu = Math.round(numVal * 10) / 10; metricas._cpuUtility = true; metricas._cpuInstant = true; marcar('cpu', it); }
                 }
                 else if (key.includes('percentprocessortime') && !metricas._cpuUtility) {
-                    if (!isNaN(numVal)) { metricas.cpu = Math.round(numVal * 10) / 10; metricas._cpuInstant = true; }
+                    if (!isNaN(numVal)) { metricas.cpu = Math.round(numVal * 10) / 10; metricas._cpuInstant = true; marcar('cpu', it); }
                 }
                 else if ((key === 'system.cpu.util' || key.includes('system.cpu.util')) && !metricas._cpuInstant) {
-                    if (!isNaN(numVal)) metricas.cpu = Math.round(numVal * 10) / 10;
+                    if (!isNaN(numVal)) { metricas.cpu = Math.round(numVal * 10) / 10; marcar('cpu', it); }
                 }
                 else if (key === 'vm.memory.util' || key === 'vm.memory.size[pavailable]' || key.includes('vm.memory.util') || key.includes('vm.memory.size[pavailable]')) {
-                    if (!isNaN(numVal)) { if (key.includes('util')) metricas.ram = { disponivelPct: Math.round((100 - numVal) * 10) / 10, usadoPct: Math.round(numVal * 10) / 10 }; else metricas.ram = { disponivelPct: numVal, usadoPct: Math.round((100 - numVal) * 10) / 10 }; }
+                    if (!isNaN(numVal)) { if (key.includes('util')) metricas.ram = { disponivelPct: Math.round((100 - numVal) * 10) / 10, usadoPct: Math.round(numVal * 10) / 10 }; else metricas.ram = { disponivelPct: numVal, usadoPct: Math.round((100 - numVal) * 10) / 10 }; marcar('ram', it); }
                 }
                 else if (key.includes('vfs.fs') && (key.includes('pused') || key.includes('pfree') || key.includes('free') || key.includes('total'))) {
                     if (!isNaN(numVal) && key.includes('pused')) {
@@ -1600,10 +1633,11 @@ async function dadosCompletosZabbix() {
                         if (!metricas.disco.some(d => d.nome === diskName)) {
                             metricas.disco.push({ nome: diskName, livrePct: 100 - numVal, usadoPct: Math.round(numVal * 10) / 10 });
                         }
+                        marcar('disco', it);
                     }
                 }
                 else if (key === 'system.uptime') {
-                    if (!isNaN(numVal)) metricas.uptime = Math.round(numVal);
+                    if (!isNaN(numVal)) { metricas.uptime = Math.round(numVal); marcar('uptime', it); }
                 }
                 else if (key.includes('wmi.getall') && key.includes('gpuperformancecounters_gpuengine')) {
                     try {
@@ -1611,10 +1645,11 @@ async function dadosCompletosZabbix() {
                         const soma = (Array.isArray(arr) ? arr : []).reduce((acc, x) => acc + (parseFloat(x.UtilizationPercentage) || 0), 0);
                         metricas.gpu = Math.min(100, Math.round(soma * 10) / 10);
                         metricas._gpuWmi = true;
+                        marcar('gpu', it);
                     } catch (e) {}
                 }
                 else if (key.includes('gpu') && !metricas._gpuWmi) {
-                    if (!isNaN(numVal)) metricas.gpu = Math.round(numVal * 10) / 10;
+                    if (!isNaN(numVal)) { metricas.gpu = Math.round(numVal * 10) / 10; marcar('gpu', it); }
                 }
                 else if (key.includes('select name from win32_processor')) {
                     if (val) metricas.cpuModelo = String(val).trim();
@@ -1664,6 +1699,9 @@ async function dadosCompletosZabbix() {
                 latenciaMs: metricas.latenciaMs,
                 perdaPct: metricas.perdaPct,
                 _lastclock: metricas._lastclock || null,
+                // Frescor por metrica: o consumidor so aplica CPU/disco/etc se o
+                // relogio DAQUELA metrica estiver fresco (evita 0% falso).
+                _relogios: metricas._relogios || null,
                 available: h.interfaces && h.interfaces[0] ? h.interfaces[0].available : null,
                 error: h.interfaces && h.interfaces[0] ? h.interfaces[0].error : null
             });
@@ -1678,8 +1716,50 @@ async function dadosCompletosZabbix() {
         return [];
     }
 }
+
+/**
+ * Decide se uma metrica do Zabbix pode ser exibida no painel.
+ *
+ * REGRA DE OURO: o frescor e POR METRICA, nunca o MAX global.
+ * Caso real (PC .108): o item `vm.memory.util` e CALCULADO
+ * (`last(//vm.memory.size[used]) / last(//vm.memory.size[total]) * 100`) e o
+ * Zabbix o reavalia a cada 1s mesmo com o AGENTE MORTO — o lastclock dele
+ * "mente", renova sozinho. Com o MAX global, esse relogio contaminava
+ * CPU/disco/uptime (lastclock de 4 dias atras) e o painel mostrava
+ * "0% (Zabbix)" e "0.0% usado" como se fossem dados reais.
+ *
+ * @param {object} mz      linha de metricas de dadosCompletosZabbix()
+ * @param {string} nome    'cpu' | 'ram' | 'disco' | 'gpu' | 'uptime'
+ * @param {number} now     epoch ms de referencia
+ * @param {number} idadeMaximaMs janela de frescor (default 5 min)
+ * @returns {boolean}
+ */
+function metricaFresca(mz, nome, now, idadeMaximaMs) {
+    const janela = idadeMaximaMs == null ? 300000 : idadeMaximaMs;
+    if (!mz) return false;
+    const relogios = mz._relogios || null;
+    // Se o bridge emitiu relogio PARA ESTA metrica, usa SO ele.
+    // Itens type 0/7 (coletados no PC) sempre marcam — inclusive com lastclock
+    // 0/"nunca reportou", o que resulta em false (nao exibe dado falso).
+    if (relogios && relogios[nome] !== undefined) {
+        const lc = parseInt(relogios[nome], 10);
+        if (isNaN(lc)) return false;
+        return (now - lc * 1000) <= janela;
+    }
+    // Metrica SEM relogio proprio: ou e derivada (ram=calculado,
+    // disco=dependente — o lastclock delas mente) ou veio de payload antigo.
+    // Nesses casos o frescor herda do max SO de itens do agente (_lastclock),
+    // que so considera type 0/7. Agente morto => _lastclock nulo => false.
+    const lastclock = mz._lastclock || mz.lastclock;
+    if (!lastclock) return false;
+    const lc = parseInt(lastclock, 10);
+    if (isNaN(lc)) return false;
+    return (now - lc * 1000) <= janela;
+}
+
 module.exports = {
     authCall,
+    metricaFresca,
     limparCache,
     dadosCompletosZabbix,
     sincronizarHostsInventario,

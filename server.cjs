@@ -360,30 +360,45 @@ async function enriquecerPainelComZabbix(painel) {
                     // Host LOCAL: metricas do coletor local sao canonicas — nunca sobrescrever com o Zabbix
                     if (linha.local) continue;
 
-                    // Validar idade dos dados do Zabbix (se muito antigos ou sem lastclock, nao aplicar)
-                    let metricaFresca = true;
+                    // Validar idade dos dados do Zabbix. IMPORTANTE: o frescor e POR
+                    // METRICA (ver metricaFresca no zabbix-bridge). Antes usavamos so
+                    // o MAX global de lastclock: um item calculado (vm.memory.util)
+                    // renova a cada 1s mesmo com o agente morto e "contaminava"
+                    // CPU/disco/uptime velhos — o painel mostrava "0% (Zabbix)".
                     const idadeMaximaMs = 300000; // 5 minutos
-                    const lastclock = mz._lastclock || mz.lastclock;
-                    if (!lastclock) {
-                        // Sem confirmacao de frescor — nunca aplica (evita dados falsos/zeros)
-                        metricaFresca = false;
-                    } else if ((now - parseInt(lastclock) * 1000) > idadeMaximaMs) {
-                        metricaFresca = false;
-                        if (!(linha.fonte || '').includes('ZABBIX_DADOS_ANTIGOS')) linha.fonte = (linha.fonte || '') + ' ZABBIX_DADOS_ANTIGOS';
+                    function fresco(nome) {
+                        return zb.metricaFresca(mz, nome, now, idadeMaximaMs);
+                    }
+                    function marcarAntiga(nome) {
+                        const rotulo = 'ZABBIX_' + nome.toUpperCase() + '_ANTIGO';
+                        if (!(linha.fonte || '').includes(rotulo)) linha.fonte = (linha.fonte || '') + ' ' + rotulo;
                     }
 
-                    if (metricaFresca) {
-                        let algumAplicado = false;
-                        if (mz.cpu != null) { linha.cpu = mz.cpu + '% (Zabbix)'; linha._zabbixCpu = mz.cpu; algumAplicado = true; }
-                        if (mz.gpu != null) { linha.gpu = mz.gpu + '% (Zabbix)'; linha._zabbixGpu = mz.gpu; algumAplicado = true; }
-                        if (mz.cpuModelo) { linha.cpuModelo = mz.cpuModelo; algumAplicado = true; }
-                        if (mz.gpuModelo) { linha.gpuModelo = mz.gpuModelo; algumAplicado = true; }
-                        if (mz.ram && mz.ram.usadoPct != null) { linha.ram = mz.ram.usadoPct + '% (' + (mz.ram.disponivelPct || '?') + '% livre) (Zabbix)'; linha._zabbixRam = mz.ram; algumAplicado = true; }
-                        if (mz.disco && mz.disco.length) { linha.disco = mz.disco.map(d => (100 - (d.livrePct || 0)).toFixed(1) + '% usado').join(' | ') + ' (Zabbix)'; linha._zabbixDisco = mz.disco; algumAplicado = true; }
-                        if (mz.uptime != null) { const dias = Math.floor(mz.uptime / 86400); const horas = Math.floor((mz.uptime % 86400) / 3600); linha.uptime = dias + 'd ' + horas + 'h (Zabbix)'; linha._zabbixUptime = mz.uptime; algumAplicado = true; }
-                        if (algumAplicado && !(linha.fonte || '').includes('ZABBIX')) linha.fonte = (linha.fonte || '') + (linha.fonte ? ' + ' : '') + 'ZABBIX';
-                        linha._zabbixAtualizadoEm = now;
+                    let algumAplicado = false;
+                    if (mz.cpu != null) {
+                        if (fresco('cpu')) { linha.cpu = mz.cpu + '% (Zabbix)'; linha._zabbixCpu = mz.cpu; algumAplicado = true; }
+                        else marcarAntiga('cpu');
                     }
+                    if (mz.gpu != null) {
+                        if (fresco('gpu')) { linha.gpu = mz.gpu + '% (Zabbix)'; linha._zabbixGpu = mz.gpu; algumAplicado = true; }
+                        else marcarAntiga('gpu');
+                    }
+                    if (mz.cpuModelo) { linha.cpuModelo = mz.cpuModelo; algumAplicado = true; }
+                    if (mz.gpuModelo) { linha.gpuModelo = mz.gpuModelo; algumAplicado = true; }
+                    if (mz.ram && mz.ram.usadoPct != null) {
+                        if (fresco('ram')) { linha.ram = mz.ram.usadoPct + '% (' + (mz.ram.disponivelPct || '?') + '% livre) (Zabbix)'; linha._zabbixRam = mz.ram; algumAplicado = true; }
+                        else marcarAntiga('ram');
+                    }
+                    if (mz.disco && mz.disco.length) {
+                        if (fresco('disco')) { linha.disco = mz.disco.map(d => (100 - (d.livrePct || 0)).toFixed(1) + '% usado').join(' | ') + ' (Zabbix)'; linha._zabbixDisco = mz.disco; algumAplicado = true; }
+                        else marcarAntiga('disco');
+                    }
+                    if (mz.uptime != null) {
+                        if (fresco('uptime')) { const dias = Math.floor(mz.uptime / 86400); const horas = Math.floor((mz.uptime % 86400) / 3600); linha.uptime = dias + 'd ' + horas + 'h (Zabbix)'; linha._zabbixUptime = mz.uptime; algumAplicado = true; }
+                        else marcarAntiga('uptime');
+                    }
+                    if (algumAplicado && !(linha.fonte || '').includes('ZABBIX')) linha.fonte = (linha.fonte || '') + (linha.fonte ? ' + ' : '') + 'ZABBIX';
+                    if (algumAplicado) linha._zabbixAtualizadoEm = now;
                 }
             }
         }

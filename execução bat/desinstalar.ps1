@@ -84,6 +84,10 @@ foreach ($task in (Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Objec
 
 Log 'Parando servico Zabbix Agent 2...'
 net stop 'Zabbix Agent 2' > $null 2>&1
+# Inicializa AQUI (antes da remocao) - antes era resetado no final e o
+# relatorio sempre reportava "ausente" mesmo com servico/diretorio removidos.
+$svcRemovido = 'ausente'
+$dirRemovido = 'ausente'
 
 $msi = Join-Path $dir 'zabbix_agent2-7.0.31-windows-amd64-openssl.msi'
 # Espera Installer livre antes do /x (evita 1618)
@@ -92,10 +96,11 @@ for ($w = 0; $w -lt 15; $w++) {
     if ($ocupado.Count -eq 0) { break }
     Start-Sleep -Seconds 2
 }
+$msiLogPath = '"' + (Join-Path $env:TEMP 'zabbix_uninstall_msi.log') + '"'
 if (Test-Path -LiteralPath $msi) {
     Log 'Desinstalando pelo MSI baixado...'
     try {
-        $px = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', ('"' + $msi + '"'), '/qn', '/norestart', '/l*v', (Join-Path $env:TEMP 'zabbix_uninstall_msi.log')) -Wait -PassThru -WindowStyle Hidden
+        $px = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', ('"' + $msi + '"'), '/qn', '/norestart', '/l*v', $msiLogPath) -Wait -PassThru -WindowStyle Hidden
         Log ("msiexec /x (msi) retornou " + $px.ExitCode)
     } catch { Log ('AVISO: msiexec /x falhou: ' + $_.Exception.Message) 'AVISO' }
 } else {
@@ -108,7 +113,7 @@ if (Test-Path -LiteralPath $msi) {
                 $guid = Split-Path -LiteralPath $item.PSPath -Leaf
                 Log ("Desinstalando GUID " + $guid)
                 try {
-                    $px = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $guid, '/qn', '/norestart', '/l*v', (Join-Path $env:TEMP 'zabbix_uninstall_msi.log')) -Wait -PassThru -WindowStyle Hidden
+                    $px = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $guid, '/qn', '/norestart', '/l*v', $msiLogPath) -Wait -PassThru -WindowStyle Hidden
                     Log ("msiexec /x (" + $guid + ") retornou " + $px.ExitCode)
                 } catch { Log ('AVISO: msiexec /x GUID falhou: ' + $_.Exception.Message) 'AVISO' }
             }
@@ -179,20 +184,20 @@ $msiRemovido = $false
 if (Test-Path -LiteralPath $msi) { try { Remove-Item -LiteralPath $msi -Force -ErrorAction Stop; $msiRemovido = $true
     Log 'MSI baixado removido' } catch { Log ('AVISO: MSI nao removido: ' + $_.Exception.Message) 'AVISO' } }
 
-foreach ($nome in @('zabbix-install.log', 'zabbix_msi.log', 'zabbix-registro-pc.log', 'zabbix-selfheal.log', 'zbx-schtasks.log', 'inv-ip-detectado.txt', 'zabbix_uninstall_msi.log', 'instalar-resultado.txt', 'desinstalar-resultado.txt')) {
+foreach ($nome in @('zabbix-install.log', 'zabbix_msi.log', 'zabbix-registro-pc.log', 'zabbix-selfheal.log', 'zbx-schtasks.log', 'inv-ip-detectado.txt', 'zabbix_uninstall_msi.log', 'zabbix-bat-out.log', 'zabbix-bat-err.log')) {
     $p = Join-Path $env:TEMP $nome
     if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop } catch {} }
 }
-# Resultado do instalador na pasta da pasta tambem
-foreach ($nome in @('instalar-resultado.txt', 'instalar.log', 'desinstalar.log')) {
+# Logs/resultados do instalador na pasta do instalador
+foreach ($nome in @('instalar-resultado.txt', 'instalar.log')) {
     $p = Join-Path $dir $nome
-    if (Test-Path -LiteralPath $p -and $nome -ne 'desinstalar.log') { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop } catch {} }
+    if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop } catch {} }
 }
 
 $cadastroRemovido = 'ausente'
 $hostRemovido = 'ausente'
-$svcRemovido = 'ausente'
-$dirRemovido = 'ausente'
+# $svcRemovido e $dirRemovido ja foram inicializados ANTES da remocao
+# (inicializar aqui os zerava e o relatorio sempre dizia "ausente").
 
 $servidor = LerTxt 'server-ip.txt' '192.168.0.94'
 $porta = [int](LerTxt 'server-port.txt' '4598')

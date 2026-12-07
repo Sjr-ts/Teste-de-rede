@@ -1718,6 +1718,26 @@
   ],
   "logs": [
     {
+      "id": 674,
+      "usuario": "admin",
+      "acao": "ALTERACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 2,
+      "descricao": "Computador atualizado: TERM-COMPRAS10",
+      "dataAtividade": "2026-12-07T13:10:05.453Z",
+      "ipAddress": "192.168.0.108"
+    },
+    {
+      "id": 673,
+      "usuario": "INSTALADOR",
+      "acao": "ALTERACAO",
+      "entidade": "COMPUTADOR",
+      "entidadeId": 2,
+      "descricao": "Dados preenchidos automaticamente pelo instalador: TERM-COMPRAS10 (192.168.99.99)",
+      "dataAtividade": "2026-12-07T13:09:30.215Z",
+      "ipAddress": "192.168.99.99"
+    },
+    {
       "id": 672,
       "usuario": "AGENTE",
       "acao": "INSTALACAO",
@@ -7839,5 +7859,5 @@
     }
   ],
   "alertas": [],
-  "_rev": 303
+  "_rev": 306
 }
