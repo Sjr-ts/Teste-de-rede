@@ -54,20 +54,42 @@ function Resultado([string]$status, [string]$detalhe) {
     Log $linha 'RESULT'
 }
 
+# Bloco de CONCLUSAO legivel no instalar-resultado.txt - e o arquivo que abre
+# no bloco de notas ao final, entao precisa dizer em palavras claras se
+# CONCLUIU ou FALHOU (a linha tecnica STATUS=... fica no rodape).
+function FecharResultado([string]$titulo, [string[]]$campos, [string]$rodape, [string]$linhaTecnica) {
+    $L = @()
+    $L += '=================================================================='
+    $L += ('  ' + $titulo)
+    $L += ('  PC: ' + $env:COMPUTERNAME + '   Data: ' + (Get-Date -Format 'dd/MM/yyyy HH:mm:ss'))
+    $L += '=================================================================='
+    foreach ($c in $campos) { $L += ('  ' + $c) }
+    $L += '------------------------------------------------------------------'
+    if ($rodape) { $L += ('  ' + $rodape) }
+    $L += ''
+    $L += '  Log detalhado (nesta pasta): instalar.log'
+    $L += ('  Linha tecnica: ' + $linhaTecnica)
+    try { Set-Content -LiteralPath $resultadoPath -Value ($L -join [Environment]::NewLine) -Encoding UTF8 } catch { }
+}
+
 function EhAdmin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     $p = New-Object Security.Principal.WindowsPrincipal($id)
     return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-# Modo oculto: nunca pede Enter (nao ha console) e abre o log para leitura.
+# Log de CONCLUSAO em bloco de notas + codigo de saida real.
+# IMPORTANTE: somente a janela ORIGINAL (nao elevada) faz isso. A instancia
+# elevada roda oculta: se ela tambem abrisse o notepad teriamos 2 janelas, e
+# se fosse para o Read-Host TRAVARIA para sempre (janela sem console visivel)
+# - a janela original, esperando com -Wait, nunca retornaria e o usuario nao
+# veria NENHUM log de resultado.
 function Finalizar([int]$codigo) {
-    if ($Oculto) {
+    if (-not $Elevado) {
         $abrir = $logPath
         if (Test-Path -LiteralPath $resultadoPath) { $abrir = $resultadoPath }
-        try { Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$abrir`"" -ErrorAction Stop } catch {}
-    } else {
-        Read-Host '  Pressione Enter para fechar'
+        try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $abrir + '"') -ErrorAction Stop } catch { }
+        if (-not $Oculto) { Read-Host '  Pressione Enter para fechar' }
     }
     exit $codigo
 }
@@ -82,6 +104,9 @@ if (-not (EhAdmin)) {
     Log 'Nao-admin detectado. Solicitando elevacao (UAC)...' 'AVISO'
     # -WindowStyle Hidden: o processo elevado NAO abre console (sem flicker).
     $argList = @('-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Elevado')
+    # -Oculto tambem vai junto: sem ele a elevada cairia no Read-Host de uma
+    # janela OCULTA e travaria para sempre (a original esperaria com -Wait).
+    if ($Oculto) { $argList += '-Oculto' }
     Write-Host ''
     Write-Host '  ================================================' -ForegroundColor Cyan
     Write-Host '   INSTALADOR INVENTARIO TI - 1 CLIQUE' -ForegroundColor Cyan
@@ -98,7 +123,13 @@ if (-not (EhAdmin)) {
         $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -PassThru -Wait
         $rcElev = $p.ExitCode
         Log "Elevacao OK (PID=$($p.Id)). Instalacao elevada terminou (exit=$rcElev)." $(if ($rcElev -eq 0) { 'OK' } else { 'ERRO' })
-        if (Test-Path -LiteralPath $resultadoPath) { Log ('Resultado final: ' + (Get-Content -LiteralPath $resultadoPath -Raw).Trim()) 'RESULT' }
+        if (Test-Path -LiteralPath $resultadoPath) {
+            # O arquivo agora tem um bloco legivel; a linha tecnica STATUS=... e
+            # a unica que interessa para o log (gravar o texto todo embaralhava
+            # o instalar.log com varias linhas sem data/hora).
+            $lnTec = Get-Content -LiteralPath $resultadoPath -ErrorAction SilentlyContinue | Where-Object { "$_" -like '*STATUS=*' } | Select-Object -Last 1
+            if ($lnTec) { Log ('Resultado final: ' + $lnTec) 'RESULT' }
+        }
         Write-Host ''
         if ($rcElev -eq 0) {
             Write-Host '  ================================================' -ForegroundColor Green
@@ -111,9 +142,14 @@ if (-not (EhAdmin)) {
             Write-Host "   INSTALACAO FALHOU (exit=$rcElev)." -ForegroundColor Red
             # Mostra o motivo real lido do resultado (o usuario nao precisa abrir arquivo)
             if (Test-Path -LiteralPath $resultadoPath) {
-                $linhaRes = (Get-Content -LiteralPath $resultadoPath -TotalCount 1 -ErrorAction SilentlyContinue)
-                if ($linhaRes -and "$linhaRes" -match 'motivo=(.+)$') {
-                    Write-Host ('   Motivo: ' + $Matches[1]) -ForegroundColor Yellow
+                $linhasRes = @(Get-Content -LiteralPath $resultadoPath -ErrorAction SilentlyContinue)
+                # Prefere o campo legivel "Motivo : ..." do bloco de conclusao;
+                # cai para a linha tecnica "... motivo=..." se ela nao existir.
+                $linhaRes = $linhasRes | Where-Object { "$_" -match '^\s*Motivo\s*:' } | Select-Object -Last 1
+                if (-not $linhaRes) { $linhaRes = $linhasRes | Where-Object { "$_" -like '*motivo=*' } | Select-Object -Last 1 }
+                if ($linhaRes) {
+                    $txtMotivo = ("$linhaRes" -replace '^.*?motivo\s*[:=]\s*', '')
+                    Write-Host ('   Motivo: ' + $txtMotivo) -ForegroundColor Yellow
                 }
             }
             Write-Host '   Veja instalar-resultado.txt e instalar.log nesta pasta.' -ForegroundColor Yellow
@@ -236,15 +272,42 @@ Resultado $estadoFinal $detalheFinal
 # simplesmente caia no fim e retornava 0 - a janela original (esperando com
 # -Wait) via exit=0 e mostrava "CONCLUIDOS" mesmo com batExit=1.
 $saida = if ($estadoFinal -eq 'ERRO') { 1 } else { 0 }
-# Notepad abre UMA vez: na janela original (nao elevada). A elevada nao abre
-# para nao duplicar, pois a original continua esperando com -Wait.
-if ($Oculto -and -not $Elevado) {
-    $abrir = $logPath
-    if (Test-Path -LiteralPath $resultadoPath) { $abrir = $resultadoPath }
-    try { Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$abrir`"" -ErrorAction Stop } catch {}
+
+# ---- LOG DE CONCLUSAO EM BLOCO DE NOTAS ----
+# Escrito pela instancia que EXECUTOU (pode ser a elevada). O notepad so abre
+# na janela original - ver logo abaixo.
+$linhaTecnica = '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] STATUS=' + $estadoFinal + ' | ' + $detalheFinal
+$hostServidor = if ($server) { ($server -replace '^http://', '') } else { '' }
+if ($estadoFinal -eq 'ERRO') {
+    FecharResultado 'INSTALACAO FALHOU' @(
+        ('Status   : FALHOU (exit ' + $saida + ')'),
+        ('Servico  : ver instalar.log - a instalacao NAO foi concluida'),
+        ('Servidor : ' + $(if ($server) { $server } else { 'nao encontrado' })),
+        ('Motivo   : ' + $motivoFalha)
+    ) 'Corrija o motivo acima e execute o instalador de novo. Se houver residuo de tentativas anteriores, rode DESINSTALAR-1-CLIQUE.vbs antes de reinstalar.' $linhaTecnica
+} elseif ($estadoFinal -eq 'AVISO') {
+    FecharResultado 'INSTALACAO CONCLUIDA (com aviso)' @(
+        'Status   : CONCLUIDO',
+        ('Servico  : Zabbix Agent 2 instalado'),
+        ('Servidor : nao encontrado na porta ' + $portaPainel)
+    ) 'Ligue o servidor 192.168.0.94 e reabra o painel pelo atalho INVENTARIO TI na Area de Trabalho.' $linhaTecnica
+} else {
+    FecharResultado 'INSTALACAO CONCLUIDA COM SUCESSO' @(
+        'Status   : CONCLUIDO',
+        ('Servidor : ' + $server),
+        ('Painel   : ' + $painel),
+        'Login    : admin / admin123',
+        ('Zabbix   : http://' + $hostServidor + ':8081  (Admin / ' + $senhaZabbix + ')')
+    ) 'Se o painel nao abriu, use o atalho INVENTARIO TI na Area de Trabalho.' $linhaTecnica
 }
+
+# Notepad de conclusao: UMA vez so, e apenas na janela ORIGINAL (nao elevada).
+# A elevada roda oculta e sai direto - senao abririam duas janelas de bloco
+# de notas (ou a elevada ficaria presa em Read-Host sem console visivel).
 if (-not $Elevado) {
+    $abrirFinal = $resultadoPath
+    if (-not (Test-Path -LiteralPath $abrirFinal)) { $abrirFinal = $logPath }
+    try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $abrirFinal + '"') -ErrorAction Stop } catch { }
     if (-not $Oculto) { Read-Host '  Pressione Enter para fechar' }
-    exit $saida
 }
 exit $saida

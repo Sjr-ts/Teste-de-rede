@@ -16,16 +16,40 @@ function Resultado([string]$status, [string]$detalhe) {
     Log $linha 'RESULT'
 }
 
+# Bloco de CONCLUSAO legivel no desinstalar-resultado.txt - e o arquivo que
+# abre no bloco de notas ao final, entao precisa dizer em palavras claras se
+# CONCLUIU (a linha tecnica STATUS=... fica no rodape).
+function FecharResultado([string]$titulo, [string[]]$campos, [string]$rodape, [string]$linhaTecnica) {
+    $L = @()
+    $L += '=================================================================='
+    $L += ('  ' + $titulo)
+    $L += ('  PC: ' + $env:COMPUTERNAME + '   Data: ' + (Get-Date -Format 'dd/MM/yyyy HH:mm:ss'))
+    $L += '=================================================================='
+    foreach ($c in $campos) { $L += ('  ' + $c) }
+    $L += '------------------------------------------------------------------'
+    if ($rodape) { $L += ('  ' + $rodape) }
+    $L += ''
+    $L += '  Log detalhado (nesta pasta): desinstalar.log'
+    $L += ('  Linha tecnica: ' + $linhaTecnica)
+    try { Set-Content -LiteralPath $resultadoPath -Value ($L -join [Environment]::NewLine) -Encoding UTF8 } catch { }
+}
+
 function EhAdmin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     $p = New-Object Security.Principal.WindowsPrincipal($id)
     return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
+# Log de CONCLUSAO em bloco de notas + codigo de saida real.
+# IMPORTANTE: somente a janela ORIGINAL (nao elevada) faz isso. A instancia
+# elevada roda oculta: se ela tambem abrisse o notepad abririam DUAS janelas
+# de bloco de notas (bug observado), e se fosse para o Read-Host travaria
+# para sempre - a janela original, esperando com -Wait, nunca retornaria.
 function Finalizar([int]$codigo) {
-    if ($Oculto) {
+    if (-not $Elevado) {
         $abrir = $log
         if (Test-Path -LiteralPath $resultadoPath) { $abrir = $resultadoPath }
         try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $abrir + '"') -ErrorAction Stop } catch { }
+        if (-not $Oculto) { Read-Host '  Pressione Enter para fechar' }
     }
     exit $codigo
 }
@@ -47,15 +71,22 @@ if (-not (EhAdmin)) {
     Log 'Nao-admin. Solicitando UAC...' 'AVISO'
     $argList = @('-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-Elevado')
     if ($Oculto) { $argList += '-Oculto' }
+    $rcElev = 1
     try {
         $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -PassThru -Wait
-        Log ("Elevacao OK. Processo elevado terminou (exit=" + $p.ExitCode + ").")
-        if (Test-Path -LiteralPath $resultadoPath) { Log ('Resultado final: ' + (Get-Content -LiteralPath $resultadoPath -Raw).Trim()) 'RESULT' }
+        $rcElev = $p.ExitCode
+        Log ("Elevacao OK. Processo elevado terminou (exit=" + $rcElev + ").") $(if ($rcElev -eq 0) { 'OK' } else { 'ERRO' })
+        if (Test-Path -LiteralPath $resultadoPath) {
+            $lnTec = Get-Content -LiteralPath $resultadoPath -ErrorAction SilentlyContinue | Where-Object { "$_" -like '*STATUS=*' } | Select-Object -Last 1
+            if ($lnTec) { Log ('Resultado final: ' + $lnTec) 'RESULT' }
+        }
     } catch {
+        $rcElev = 1
         Resultado 'ERRO' ('Elevacao recusada: ' + $_.Exception.Message)
         Log ("Elevacao recusada ou falhou: " + $_.Exception.Message) 'ERRO'
     }
-    Finalizar 0
+    # Codigo REAL: antes era sempre 0, mesmo quando o UAC era recusado.
+    Finalizar $rcElev
 }
 
 Log ("Administrador confirmado: " + [Security.Principal.WindowsIdentity]::GetCurrent().Name)
@@ -161,6 +192,9 @@ if (Test-Path -LiteralPath $confDir) {
                 Remove-Item -LiteralPath $confDir -Force -ErrorAction SilentlyContinue
                 $dirRemovido = 'removido'
             } else {
+                # Antes ficava 'ausente' e o relatorio dizia "diretorio: ausente"
+                # mesmo com restos na maquina - escondia a falha da limpeza.
+                $dirRemovido = 'restos'
                 Log ("AVISO: diretorio nao vazio apos limpeza: " + $confDir) 'AVISO'
             }
         } else { $dirRemovido = 'removido' }
@@ -243,4 +277,25 @@ if ($token) {
 $detalheFinal = 'tarefas=' + $tarefasRemovidas + ' | msi=' + $(if ($msiRemovido) { 'removido' } else { 'ausente' }) + ' | servico=' + $svcRemovido + ' | dir=' + $dirRemovido + ' | cadastro=' + $cadastroRemovido + ' | host=' + $hostRemovido
 Resultado 'OK' $detalheFinal
 Log '=== DESINSTALACAO CONCLUIDA ==='
+
+# ---- LOG DE CONCLUSAO EM BLOCO DE NOTAS ----
+$linhaTecnica = '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] STATUS=OK | ' + $detalheFinal
+$avisos = @()
+if ($svcRemovido -ne 'removido') { $avisos += 'Servico Zabbix Agent 2 nao confirmado como removido (sc query "Zabbix Agent 2").' }
+if ($dirRemovido -ne 'removido' -and $dirRemovido -ne 'ausente') { $avisos += 'Diretorio do agente nao foi removido por completo (pode precisar de reboot).' }
+if ($cadastroRemovido -eq 'ausente') { $avisos += 'Este PC nao estava cadastrado no painel (ou o servidor nao respondeu).' }
+if ($hostRemovido -eq 'ausente') { $avisos += 'Host deste PC nao foi encontrado no Zabbix (pode ja ter sido removido).' }
+$tituloFinal = if ($avisos.Count -eq 0) { 'DESINSTALACAO CONCLUIDA' } else { 'DESINSTALACAO CONCLUIDA (com avisos)' }
+$camposFinal = @(
+    ('Status   : CONCLUIDO'),
+    ('Tarefas  : ' + $tarefasRemovidas + ' removida(s)'),
+    ('Servico  : ' + $svcRemovido),
+    ('Diretorio: ' + $dirRemovido),
+    ('MSI      : ' + $(if ($msiRemovido) { 'removido' } else { 'ausente' })),
+    ('Painel   : cadastro ' + $cadastroRemovido),
+    ('Zabbix   : host ' + $hostRemovido)
+)
+foreach ($a in $avisos) { $camposFinal += ('AVISO    : ' + $a) }
+$rodapeFinal = if ($avisos.Count -eq 0) { 'Este PC ficou limpo. Pode instalar de novo quando quiser.' } else { 'Revise os avisos acima antes de reinstalar.' }
+FecharResultado $tituloFinal $camposFinal $rodapeFinal $linhaTecnica
 Finalizar 0

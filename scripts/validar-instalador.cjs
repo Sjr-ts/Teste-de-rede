@@ -84,6 +84,41 @@ const ver = ler('verificar-agente.ps1');
 check(ver.includes('server-ip.txt'), 'verificar-agente deve ler server-ip.txt');
 check(ver.includes('zabbix-senha.txt'), 'verificar-agente deve ler zabbix-senha.txt');
 
+// Regressao: o usuario exige UM log em bloco de notas dizendo que CONCLUIU,
+// no instalador E no desinstalador, ao terminar a execucao.
+const inst2 = ler('INSTALAR.ps1');
+check(inst2.includes('FecharResultado'), 'INSTALAR.ps1 deve gravar bloco de conclusao legivel');
+check(inst2.includes('INSTALACAO CONCLUIDA COM SUCESSO'), 'INSTALAR.ps1 deve escrever CONCLUIDA COM SUCESSO no resultado');
+check(inst2.includes('INSTALACAO FALHOU'), 'INSTALAR.ps1 deve escrever FALHOU no resultado');
+check(inst2.includes('notepad.exe'), 'INSTALAR.ps1 deve abrir o resultado no bloco de notas');
+// A janela elevada roda oculta: sem -Oculto ela cairia em Read-Host e travaria
+// para sempre (a original, esperando com -Wait, nunca veria o log).
+check(/if \(\$Oculto\) \{ \$argList \+= '-Oculto' \}/.test(inst2),
+    'INSTALAR.ps1 deve repassar -Oculto para a instancia elevada');
+check(inst2.includes('if (-not $Elevado) {') && inst2.includes("notepad.exe"),
+    'so a janela original (nao elevada) pode abrir o notepad');
+check(!/if \(\$Oculto\) \{\s*\r?\n\s*\$abrir = \$logPath/.test(inst2),
+    'INSTALAR.ps1 nao pode abrir notepad na instancia elevada (duplicava janela)');
+
+const des2 = ler('desinstalar.ps1');
+check(des2.includes('FecharResultado'), 'desinstalar.ps1 deve gravar bloco de conclusao legivel');
+check(des2.includes('DESINSTALACAO CONCLUIDA'), 'desinstalar.ps1 deve escrever CONCLUIDA no resultado');
+check(des2.includes('notepad.exe'), 'desinstalar.ps1 deve abrir o resultado no bloco de notas');
+// Regressao: a elevada ABRIA o segundo notepad (Finalizar so checava $Oculto)
+check(/function Finalizar[\s\S]{0,400}?if \(-not \$Elevado\)/.test(des2),
+    'desinstalar.ps1: Finalizar deve abrir o notepad so na janela NAO elevada');
+// Regressao: UAC recusado reportava exit 0
+check(des2.includes('Finalizar $rcElev'), 'desinstalar.ps1 deve devolver o exit code real da elevacao');
+// O .bat nao pode ter blocos "if ( ... )" (o cmd casa parenteses textualmente)
+const labels = [...bat.matchAll(/^:([A-Za-z0-9_\-]+)/gm)].map(m => m[1]);
+// :eof e rotulo ESPECIAL do cmd (fim do lote) - nao precisa ser definido.
+const gos = [...bat.matchAll(/\bgoto :([A-Za-z0-9_\-]+)/g)].map(m => m[1]).filter(g => g !== 'eof');
+// subrotinas sao alcancadas por "call :nome" (ex.: call :log)
+const calls = [...bat.matchAll(/\bcall :([A-Za-z0-9_\-]+)/g)].map(m => m[1]);
+const alcancados = new Set([...gos, ...calls]);
+for (const g of alcancados) check(labels.includes(g), 'instalar-tudo.bat: destino :' + g + ' sem rotulo');
+for (const l of labels) check(alcancados.has(l), 'instalar-tudo.bat: rotulo :' + l + ' nunca usado (bloco morto)');
+
 for (const nome of ['INSTALAR.ps1', 'detect-server.ps1', 'CRIAR-ATALHOS.ps1', 'registrar-pc.ps1']) {
     const txt = ler(nome);
     check(txt.includes('server-port.txt'), nome + ' deve ler server-port.txt');
