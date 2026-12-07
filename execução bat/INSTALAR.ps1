@@ -78,18 +78,125 @@ function EhAdmin {
     return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
+# ===========================================================================
+#  JANELA DE PROGRESSO (o usuario pediu ver "Executando instalacao..." no cmd)
+#  O processo de trabalho roda OCULTO (elevacao UAC nao permite herdar a
+#  janela); entao ESTA janela (visivel) imprime em tempo real as novas linhas
+#  dos logs que ele vai gravando. Sem isso o usuario ficava ~60s sem ver
+#  nada acontecendo (baixando o MSI) e achava que travou.
+# ===========================================================================
+function Ler-Linhas([string]$caminho) {
+    if (-not $caminho -or -not (Test-Path -LiteralPath $caminho)) { return @() }
+    try {
+        # FileShare.ReadWrite: o gravador pode estar escrevendo AGORA
+        $fs = [System.IO.File]::Open($caminho, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try {
+            $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
+            $txt = $sr.ReadToEnd()
+            $sr.Dispose()
+            $linhas = $txt -split "`r?`n"
+            # Arquivo terminando com quebra de linha NAO tem uma ultima linha
+            # vazia: 'a\n' -split ... devolve @('a',''). Sem remover esse
+            # vazio fantasma, o offset inicial fica um a frente e LINHAS NOVAS
+            # sao puladas na exibicao (a proxima linha substituiria o vazio).
+            if ($linhas.Count -gt 0 -and "$($linhas[$linhas.Count - 1])" -eq '') {
+                if ($linhas.Count -eq 1) { return @() }
+                return @($linhas[0..($linhas.Count - 2)])
+            }
+            return @($linhas)
+        } finally { $fs.Close() }
+    } catch { return @() }
+}
+
+# Espera $proc terminar imprimindo somente o conteudo NOVO de cada log.
+# -Inicio: offset capturado ANTES de lancar o processo. Sem ele as primeiras
+#   linhas escritas logo apos a elevacao se perdiam na exibicao (o Start-Process
+#   -Verb RunAs so retorna apos o UAC, quando o elevado ja comecou a logar).
+# -Registrar: ecoa as linhas no $logPath (instalar.log). Usado pelo processo de
+#   trabalho OCULTO, para que a janela visivel - que esta fazendo tail do
+#   instalar.log - mostre o progresso do .bat em tempo real.
+# -LimiteSeg: rede de seguranca. Sem ela, um processo elevado pendurado deixaria
+#   a janela visivel presa para SEMPRE (nao ha quem mate o loop). NAO mata o
+#   processo - so para de esperar e avisa.
+function Esperar-ComProgresso($proc, [string[]]$arquivos, [hashtable]$Inicio, [switch]$Registrar, [int]$LimiteSeg = 1800) {
+    $pos = @{}
+    foreach ($f in $arquivos) {
+        if (-not $f) { continue }
+        if ($Inicio -and $Inicio.ContainsKey($f)) { $pos[$f] = [int]$Inicio[$f] }
+        else { $pos[$f] = (Ler-Linhas $f).Count }   # pula o que ja existia
+    }
+    $t0 = Get-Date
+    while ($true) {
+        foreach ($f in $arquivos) {
+            if (-not $f) { continue }
+            $linhas = Ler-Linhas $f
+            for ($i = $pos[$f]; $i -lt $linhas.Count; $i++) {
+                $t = "$($linhas[$i])".TrimEnd()
+                if ($t.Trim()) {
+                    Write-Host ('    ' + $t) -ForegroundColor DarkGray
+                    if ($Registrar) { Log ('  bat> ' + $t) }
+                }
+            }
+            $pos[$f] = $linhas.Count
+        }
+        $parou = $false
+        try { $parou = [bool]$proc.HasExited } catch { $parou = $false }
+        if ($parou) { break }
+        if (((Get-Date) - $t0).TotalSeconds -gt $LimiteSeg) {
+            Write-Host ''
+            Write-Host ('  AVISO: espera de ' + $LimiteSeg + 's atingida - parando de esperar.') -ForegroundColor Yellow
+            Write-Host '  O processo continua em segundo plano; acompanhe instalar.log.' -ForegroundColor Yellow
+            Write-Host ''
+            return -1
+        }
+        Start-Sleep -Milliseconds 400
+    }
+    # drena o que foi gravado entre a ultima leitura e a saida do processo
+    foreach ($f in $arquivos) {
+        if (-not $f) { continue }
+        $linhas = Ler-Linhas $f
+        for ($i = $pos[$f]; $i -lt $linhas.Count; $i++) {
+            $t = "$($linhas[$i])".TrimEnd()
+            if ($t.Trim()) {
+                Write-Host ('    ' + $t) -ForegroundColor DarkGray
+                if ($Registrar) { Log ('  bat> ' + $t) }
+            }
+        }
+        $pos[$f] = $linhas.Count
+    }
+    # ExitCode so e valido apos HasExited; pode falhar se o handle nao foi herdado
+    try { return $proc.ExitCode } catch { return 1 }
+}
+
+# "Pressione qualquer tecla para fechar..." - com protecao para janela sem
+# console interativo (senao travaria para sempre).
+function Pausar([string]$msg) {
+    Write-Host ''
+    Write-Host ('  ' + $msg) -ForegroundColor Yellow
+    try {
+        if (-not [Console]::IsInputRedirected) { [void][System.Console]::ReadKey($true) }
+    } catch {
+        try { Read-Host '  Pressione Enter para fechar' } catch { }
+    }
+    Write-Host ''
+}
+
 # Log de CONCLUSAO em bloco de notas + codigo de saida real.
-# IMPORTANTE: somente a janela ORIGINAL (nao elevada) faz isso. A instancia
-# elevada roda oculta: se ela tambem abrisse o notepad teriamos 2 janelas, e
-# se fosse para o Read-Host TRAVARIA para sempre (janela sem console visivel)
-# - a janela original, esperando com -Wait, nunca retornaria e o usuario nao
-# veria NENHUM log de resultado.
+# IMPORTANTE: so a janela VISIVEL (nao elevada) faz isso. O processo de
+# trabalho ($Elevado) roda oculto: se ele tambem abrisse o notepad teriamos 2
+# janelas, e se fosse para a pausa TRAVARIA (janela sem console visivel).
 function Finalizar([int]$codigo) {
     if (-not $Elevado) {
         $abrir = $logPath
         if (Test-Path -LiteralPath $resultadoPath) { $abrir = $resultadoPath }
         try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $abrir + '"') -ErrorAction Stop } catch { }
-        if (-not $Oculto) { Read-Host '  Pressione Enter para fechar' }
+        # $Oculto = lancado por script sem console: nao pausa (nao ha tecla
+        # para esperar). Nos demais casos, o usuario pediu "pressione uma tecla".
+        # O texto depende do codigo: dizer "CONCLUIDA" numa falha enganava.
+        if (-not $Oculto) {
+            if ($codigo -eq 0) { Pausar 'INSTALACAO CONCLUIDA - pressione qualquer tecla para fechar esta janela...' }
+            else { Pausar 'INSTALACAO FINALIZADA COM ERRO - pressione qualquer tecla para fechar esta janela...' }
+        }
     }
     exit $codigo
 }
@@ -102,26 +209,38 @@ Log "usuario   = $([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
 if (-not (EhAdmin)) {
     Resultado 'AGUARDANDO' 'Aguardando elevacao UAC'
     Log 'Nao-admin detectado. Solicitando elevacao (UAC)...' 'AVISO'
-    # -WindowStyle Hidden: o processo elevado NAO abre console (sem flicker).
+    # -WindowStyle Hidden: o processo de trabalho NAO abre console. A janela
+    # VISIVEL e esta - ela imprime o progresso em tempo real (ver abaixo).
     $argList = @('-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Elevado')
-    # -Oculto tambem vai junto: sem ele a elevada cairia no Read-Host de uma
-    # janela OCULTA e travaria para sempre (a original esperaria com -Wait).
+    # -Oculto vai junto: sem ele o processo oculto tentaria pausar no final e
+    # travaria para sempre (nao ha tecla para esperar em janela sem console).
     if ($Oculto) { $argList += '-Oculto' }
     Write-Host ''
-    Write-Host '  ================================================' -ForegroundColor Cyan
-    Write-Host '   INSTALADOR INVENTARIO TI - 1 CLIQUE' -ForegroundColor Cyan
-    Write-Host '  ================================================' -ForegroundColor Cyan
+    Write-Host '  ============================================================' -ForegroundColor Cyan
+    Write-Host '   INSTALACAO - Inventario TI' -ForegroundColor Cyan
+    Write-Host '   Executando instalacao... o progresso aparece abaixo, nesta janela.' -ForegroundColor Cyan
+    Write-Host '  ============================================================' -ForegroundColor Cyan
     Write-Host '   Vai aparecer o UAC (controle de conta de usuario).' -ForegroundColor Yellow
     Write-Host '   Clique em SIM para continuar.' -ForegroundColor Yellow
-    Write-Host '   Depois a instalacao roda e esta janela espera ate' -ForegroundColor Gray
-    Write-Host '   terminar - nao feche nada.' -ForegroundColor Gray
-    Write-Host '  ================================================' -ForegroundColor Cyan
+    Write-Host '  ============================================================' -ForegroundColor Cyan
     Write-Host ''
     $rcElev = 1
     try {
-        # -Wait: esta janela ESPERA a instalacao elevada terminar (nao fecha cedo)
-        $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -PassThru -Wait
-        $rcElev = $p.ExitCode
+        # SEM -Wait: o processo de trabalho roda OCULTO e esta janela (visivel)
+        # imprime em tempo real as novas linhas do instalar.log. Com -Wait o
+        # console ficaria MUDO ~60s (download do MSI) e parecia travado.
+        # Offset capturado ANTES: o Start-Process -Verb RunAs so retorna apos o
+        # UAC, entao o elevado ja pode ter escrito as primeiras linhas.
+        $offsetLog = (Ler-Linhas $logPath).Count
+        $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -PassThru
+        $rcElev = Esperar-ComProgresso $p @($logPath) -Inicio @{ $logPath = $offsetLog }
+        if ($rcElev -eq -1) {
+            # Espera desistiu (limite atingido): deixa um resultado claro no
+            # arquivo que o bloco de notas vai abrir, senao ele mostraria
+            # apenas "AGUARDANDO" sem explicar nada.
+            Resultado 'ERRO' ('Timeout: o processo elevado nao terminou em ' + '1800' + 's. Veja instalar.log.')
+            $rcElev = 1
+        }
         Log "Elevacao OK (PID=$($p.Id)). Instalacao elevada terminou (exit=$rcElev)." $(if ($rcElev -eq 0) { 'OK' } else { 'ERRO' })
         if (Test-Path -LiteralPath $resultadoPath) {
             # O arquivo agora tem um bloco legivel; a linha tecnica STATUS=... e
@@ -190,22 +309,34 @@ $batErrFile = Join-Path $env:TEMP 'zabbix-bat-err.log'
 foreach ($f in @($batOutFile, $batErrFile)) {
     if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
 }
+Write-Host ''
+Write-Host '  ---- Executando instalar-tudo.bat (progresso) ----' -ForegroundColor Cyan
+# SEM -Wait: imprime o progresso do .bat em tempo real. No processo de
+# trabalho oculto, -Registrar ecoa para o instalar.log, que e o que a janela
+# visivel esta lendo (senao ela ficaria muda os ~60s do download do MSI).
 $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', "`"$bat`" /silent") `
-    -WindowStyle Hidden -Wait -PassThru `
+    -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput $batOutFile -RedirectStandardError $batErrFile
-$batExit = $proc.ExitCode
+$batExit = Esperar-ComProgresso $proc @($batLog, $batOutFile, $batErrFile) -Registrar:$Elevado
+Write-Host '  ---- fim do instalar-tudo.bat ----' -ForegroundColor Cyan
+Write-Host ''
 $batOut = @()
 foreach ($f in @($batOutFile, $batErrFile)) {
     if (Test-Path -LiteralPath $f) { $batOut += @(Get-Content -LiteralPath $f -ErrorAction SilentlyContinue) }
 }
-foreach ($l in $batOut) { if ("$l".Trim()) { Log ('  bat> ' + "$l".Trim()) } }
+# Linhas JA apareceram na janela (Esperar-ComProgresso) e, no processo
+# elevado, ja foram registradas (-Registrar). Re-gravar duplicaria tudo no
+# instalar.log. Sem -Registrar (janela nao elevada), registra aqui.
+if (-not $Elevado) {
+    foreach ($l in $batOut) { if ("$l".Trim()) { Log ('  bat> ' + "$l".Trim()) } }
+}
 Log "instalar-tudo.bat terminou (exit=$batExit)." $(if ($batExit -eq 0) { 'OK' } else { 'ERRO' })
 
 # anexa o log proprio do bat (modo silent) para auditoria
 $motivoFalha = 'sem detalhe nos logs'
 if (Test-Path -LiteralPath $batLog) {
     $linhasBat = @(Get-Content -LiteralPath $batLog -ErrorAction SilentlyContinue)
-    $linhasBat | ForEach-Object { Log ('  zblog> ' + $_) }
+    if (-not $Elevado -and $linhasBat.Count -gt 0) { $linhasBat | ForEach-Object { Log ('  zblog> ' + $_) } }
     $errosBat = @($linhasBat | Where-Object { $_ -match '\[ERRO\]' } | Select-Object -Last 2)
     if ($errosBat.Count -gt 0) { $motivoFalha = ($errosBat -join ' ; ') }
     elseif ($linhasBat.Count -gt 0) { $motivoFalha = ($linhasBat | Select-Object -Last 1) }
@@ -301,13 +432,14 @@ if ($estadoFinal -eq 'ERRO') {
     ) 'Se o painel nao abriu, use o atalho INVENTARIO TI na Area de Trabalho.' $linhaTecnica
 }
 
-# Notepad de conclusao: UMA vez so, e apenas na janela ORIGINAL (nao elevada).
-# A elevada roda oculta e sai direto - senao abririam duas janelas de bloco
-# de notas (ou a elevada ficaria presa em Read-Host sem console visivel).
+# Notepad de conclusao + "pressione qualquer tecla": UMA vez so, e apenas na
+# janela VISIVEL (nao elevada). O processo de trabalho ($Elevado) roda oculto
+# e sai direto - senao abririam duas janelas de bloco de notas e a janela
+# oculta ficaria presa esperando uma tecla que nunca chega.
 if (-not $Elevado) {
     $abrirFinal = $resultadoPath
     if (-not (Test-Path -LiteralPath $abrirFinal)) { $abrirFinal = $logPath }
     try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $abrirFinal + '"') -ErrorAction Stop } catch { }
-    if (-not $Oculto) { Read-Host '  Pressione Enter para fechar' }
+    if (-not $Oculto) { Pausar 'Pressione qualquer tecla para fechar esta janela...' }
 }
 exit $saida

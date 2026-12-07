@@ -109,6 +109,39 @@ check(/function Finalizar[\s\S]{0,400}?if \(-not \$Elevado\)/.test(des2),
     'desinstalar.ps1: Finalizar deve abrir o notepad so na janela NAO elevada');
 // Regressao: UAC recusado reportava exit 0
 check(des2.includes('Finalizar $rcElev'), 'desinstalar.ps1 deve devolver o exit code real da elevacao');
+
+// ================= JANELA VISIVEL + PROGRESSO + PAUSA + NAO TRAVAR =================
+// O usuario pediu, nos dois "1 clique": janela de console VISIVEL com
+// "Executando instalacao/desinstalacao...", progresso rolando em tempo real,
+// e no fim (quando CONCLUIDO) abrir o resultado + "pressione qualquer tecla
+// para fechar". A versao antiga lancava tudo OCULTO - o usuario nao vejava
+// nada, achava que travou, e no fim nenhuma pausa/log aparecia.
+const vbsInst = ler('INSTALAR-1-CLIQUE.vbs').replace(/^\s*'.*$/gm, '');
+const vbsDes = ler('DESINSTALAR-1-CLIQUE.vbs').replace(/^\s*'.*$/gm, '');
+
+for (const [nome, vbs] of [['INSTALAR-1-CLIQUE.vbs', vbsInst], ['DESINSTALAR-1-CLIQUE.vbs', vbsDes]]) {
+    check(/WshShell\.Run cmd, 1, False/.test(vbs), nome + ': WshShell.Run com SW_SHOWNORMAL (1), nao 0 (SW_HIDE)');
+    check(!/-WindowStyle Hidden/.test(vbs), nome + ': nao pode lancar o PowerShell oculto');
+    check(!/-Oculto/.test(vbs), nome + ': nao pode passar -Oculto (silencia progresso e pausa)');
+}
+check(/pressione qualquer tecla/.test(ler('INSTALAR-1-CLIQUE.vbs')), 'INSTALAR-1-CLIQUE.vbs deve prometer "pressione qualquer tecla"');
+check(/pressione qualquer tecla/.test(ler('DESINSTALAR-1-CLIQUE.vbs')), 'DESINSTALAR-1-CLIQUE.vbs deve prometer "pressione qualquer tecla"');
+
+for (const [nome, txt] of [['INSTALAR.ps1', inst2], ['desinstalar.ps1', des2]]) {
+    check(txt.includes('Esperar-ComProgresso'), nome + ': deve ter funcao Esperar-ComProgresso');
+    check(txt.includes('Ler-Linhas'), nome + ': progresso em tempo real le o log novo');
+    check(txt.includes('LimiteSeg'), nome + ': Esperar-ComProgresso deve ter limite de espera (nao travar pra sempre)');
+    check(txt.includes('-Inicio'), nome + ': nao perder as primeiras linhas logadas apos a elevacao');
+    check(!/-PassThru\s+-Wait/.test(txt), nome + ': -PassThru -Wait escondia o progresso (janela muda); usar tail');
+    check(!/-PassThru[\s\S]{0,80}-Wait\b/.test(txt.replace(/#[^\n\r]*/g, '')), nome + ': nao usar -Wait junto com -PassThru');
+    check(txt.includes('Pausar'), nome + ': funcao Pausar ("pressione qualquer tecla para fechar")');
+    check(/pressione qualquer tecla para fechar/.test(txt), nome + ': mensagem "pressione qualquer tecla para fechar"');
+    check(txt.includes('Executando'), nome + ': banner "Executando..." com progresso');
+    check(!/if \(\$Oculto\) \{\s*\r?\n\s*Pausar/.test(txt), nome + ': pausa nao pode ser pulada por $Oculto no fluxo do VBS');
+}
+check(/Executando instalacao/.test(inst2), 'INSTALAR.ps1 banner de instalacao');
+check(des2.includes('DESINSTALACAO - Inventario TI'), 'desinstalar.ps1 banner de desinstalacao');
+check(/Executando desinstalacao/.test(des2), 'desinstalar.ps1: "Executando desinstalacao..."');
 // O .bat nao pode ter blocos "if ( ... )" (o cmd casa parenteses textualmente)
 const labels = [...bat.matchAll(/^:([A-Za-z0-9_\-]+)/gm)].map(m => m[1]);
 // :eof e rotulo ESPECIAL do cmd (fim do lote) - nao precisa ser definido.

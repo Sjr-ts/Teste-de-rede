@@ -39,17 +39,110 @@ function EhAdmin {
     $p = New-Object Security.Principal.WindowsPrincipal($id)
     return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
+# ===========================================================================
+#  JANELA DE PROGRESSO (o usuario pediu ver "Executando desinstalacao..." no
+#  cmd). O processo de trabalho roda OCULTO (a elevacao UAC nao herda a janela);
+#  entao ESTA janela (visivel) imprime em tempo real as novas linhas do
+#  desinstalar.log que ele vai gravando.
+# ===========================================================================
+function Ler-Linhas([string]$caminho) {
+    if (-not $caminho -or -not (Test-Path -LiteralPath $caminho)) { return @() }
+    try {
+        # FileShare.ReadWrite: o gravador pode estar escrevendo AGORA
+        $fs = [System.IO.File]::Open($caminho, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try {
+            $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
+            $txt = $sr.ReadToEnd()
+            $sr.Dispose()
+            $linhas = $txt -split "`r?`n"
+            # Arquivo terminando com quebra de linha NAO tem uma ultima linha
+            # vazia: 'a\n' -split ... devolve @('a',''). Sem remover esse
+            # vazio fantasma, o offset inicial fica um a frente e LINHAS NOVAS
+            # sao puladas na exibicao (a proxima linha substituiria o vazio).
+            if ($linhas.Count -gt 0 -and "$($linhas[$linhas.Count - 1])" -eq '') {
+                if ($linhas.Count -eq 1) { return @() }
+                return @($linhas[0..($linhas.Count - 2)])
+            }
+            return @($linhas)
+        } finally { $fs.Close() }
+    } catch { return @() }
+}
+
+# Espera $proc terminar imprimindo somente o conteudo NOVO de cada log.
+# -Inicio: offset capturado ANTES de lancar o processo (o Start-Process -Verb
+#   RunAs so retorna apos o UAC, quando o elevado ja comecou a logar).
+# -LimiteSeg: rede de seguranca - sem ela um elevado pendurado deixaria esta
+#   janela presa para SEMPRE. NAO mata o processo, so para de esperar.
+function Esperar-ComProgresso($proc, [string[]]$arquivos, [hashtable]$Inicio, [int]$LimiteSeg = 1800) {
+    $pos = @{}
+    foreach ($f in $arquivos) {
+        if (-not $f) { continue }
+        if ($Inicio -and $Inicio.ContainsKey($f)) { $pos[$f] = [int]$Inicio[$f] }
+        else { $pos[$f] = (Ler-Linhas $f).Count }
+    }
+    $t0 = Get-Date
+    while ($true) {
+        foreach ($f in $arquivos) {
+            if (-not $f) { continue }
+            $linhas = Ler-Linhas $f
+            for ($i = $pos[$f]; $i -lt $linhas.Count; $i++) {
+                $t = "$($linhas[$i])".TrimEnd()
+                if ($t.Trim()) { Write-Host ('    ' + $t) -ForegroundColor DarkGray }
+            }
+            $pos[$f] = $linhas.Count
+        }
+        $parou = $false
+        try { $parou = [bool]$proc.HasExited } catch { $parou = $false }
+        if ($parou) { break }
+        if (((Get-Date) - $t0).TotalSeconds -gt $LimiteSeg) {
+            Write-Host ''
+            Write-Host ('  AVISO: espera de ' + $LimiteSeg + 's atingida - parando de esperar.') -ForegroundColor Yellow
+            Write-Host '  O processo continua em segundo plano; acompanhe desinstalar.log.' -ForegroundColor Yellow
+            Write-Host ''
+            return -1
+        }
+        Start-Sleep -Milliseconds 400
+    }
+    foreach ($f in $arquivos) {
+        if (-not $f) { continue }
+        $linhas = Ler-Linhas $f
+        for ($i = $pos[$f]; $i -lt $linhas.Count; $i++) {
+            $t = "$($linhas[$i])".TrimEnd()
+            if ($t.Trim()) { Write-Host ('    ' + $t) -ForegroundColor DarkGray }
+        }
+        $pos[$f] = $linhas.Count
+    }
+    # ExitCode so e valido apos HasExited; pode falhar se o handle nao foi herdado
+    try { return $proc.ExitCode } catch { return 1 }
+}
+
+function Pausar([string]$msg) {
+    Write-Host ''
+    Write-Host ('  ' + $msg) -ForegroundColor Yellow
+    try {
+        if (-not [Console]::IsInputRedirected) { [void][System.Console]::ReadKey($true) }
+    } catch {
+        try { Read-Host '  Pressione Enter para fechar' } catch { }
+    }
+    Write-Host ''
+}
+
 # Log de CONCLUSAO em bloco de notas + codigo de saida real.
-# IMPORTANTE: somente a janela ORIGINAL (nao elevada) faz isso. A instancia
-# elevada roda oculta: se ela tambem abrisse o notepad abririam DUAS janelas
-# de bloco de notas (bug observado), e se fosse para o Read-Host travaria
-# para sempre - a janela original, esperando com -Wait, nunca retornaria.
+# IMPORTANTE: somente a janela VISIVEL (nao elevada) faz isso. O processo de
+# trabalho ($Elevado) roda oculto: se ele tambem abrisse o notepad abririam
+# DUAS janelas de bloco de notas (bug observado), e se fosse para a pausa
+# ficaria preso esperando uma tecla que nunca chega em janela sem console.
 function Finalizar([int]$codigo) {
     if (-not $Elevado) {
         $abrir = $log
         if (Test-Path -LiteralPath $resultadoPath) { $abrir = $resultadoPath }
         try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $abrir + '"') -ErrorAction Stop } catch { }
-        if (-not $Oculto) { Read-Host '  Pressione Enter para fechar' }
+        # O texto depende do codigo: dizer "CONCLUIDA" numa falha (ex.: UAC
+        # recusado) enganava o usuario.
+        if (-not $Oculto) {
+            if ($codigo -eq 0) { Pausar 'DESINSTALACAO CONCLUIDA - pressione qualquer tecla para fechar esta janela...' }
+            else { Pausar 'DESINSTALACAO FINALIZADA COM ERRO - pressione qualquer tecla para fechar esta janela...' }
+        }
     }
     exit $codigo
 }
@@ -71,10 +164,27 @@ if (-not (EhAdmin)) {
     Log 'Nao-admin. Solicitando UAC...' 'AVISO'
     $argList = @('-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-Elevado')
     if ($Oculto) { $argList += '-Oculto' }
+    Write-Host ''
+    Write-Host '  ============================================================' -ForegroundColor Cyan
+    Write-Host '   DESINSTALACAO - Inventario TI' -ForegroundColor Cyan
+    Write-Host '   Executando desinstalacao... o progresso aparece abaixo, nesta janela.' -ForegroundColor Cyan
+    Write-Host '  ============================================================' -ForegroundColor Cyan
+    Write-Host '   Vai aparecer o UAC (controle de conta de usuario).' -ForegroundColor Yellow
+    Write-Host '   Clique em SIM para continuar.' -ForegroundColor Yellow
+    Write-Host '  ============================================================' -ForegroundColor Cyan
+    Write-Host ''
     $rcElev = 1
     try {
-        $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -PassThru -Wait
-        $rcElev = $p.ExitCode
+        # SEM -Wait: o processo de trabalho roda OCULTO e esta janela (visivel)
+        # imprime em tempo real as novas linhas do desinstalar.log.
+        # Offset capturado ANTES (o RunAs so retorna apos o UAC).
+        $offsetLog = (Ler-Linhas $log).Count
+        $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -PassThru
+        $rcElev = Esperar-ComProgresso $p @($log) -Inicio @{ $log = $offsetLog }
+        if ($rcElev -eq -1) {
+            Resultado 'ERRO' ('Timeout: o processo elevado nao terminou em 1800s. Veja desinstalar.log.')
+            $rcElev = 1
+        }
         Log ("Elevacao OK. Processo elevado terminou (exit=" + $rcElev + ").") $(if ($rcElev -eq 0) { 'OK' } else { 'ERRO' })
         if (Test-Path -LiteralPath $resultadoPath) {
             $lnTec = Get-Content -LiteralPath $resultadoPath -ErrorAction SilentlyContinue | Where-Object { "$_" -like '*STATUS=*' } | Select-Object -Last 1
@@ -90,6 +200,14 @@ if (-not (EhAdmin)) {
 }
 
 Log ("Administrador confirmado: " + [Security.Principal.WindowsIdentity]::GetCurrent().Name)
+
+Write-Host ''
+Write-Host '  ============================================================' -ForegroundColor Cyan
+Write-Host '   DESINSTALACAO - Inventario TI' -ForegroundColor Cyan
+Write-Host '   Executando desinstalacao... o progresso aparece abaixo, nesta janela.' -ForegroundColor Cyan
+Write-Host '  ============================================================' -ForegroundColor Cyan
+Write-Host ''
+Log '--- [1/7] Removendo tarefas agendadas ---'
 
 $tarefas = @(
     'ZabbixAgent-AutoHeal-Boot', 'ZabbixAgent-AutoHeal-5min',
@@ -113,6 +231,7 @@ foreach ($task in (Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Objec
         Log ("Tarefa removida: " + $task.TaskName) } catch {}
 }
 
+Log '--- [2/7] Parando servico e desinstalando o MSI ---'
 Log 'Parando servico Zabbix Agent 2...'
 net stop 'Zabbix Agent 2' > $null 2>&1
 # Inicializa AQUI (antes da remocao) - antes era resetado no final e o
@@ -160,6 +279,7 @@ for ($w = 0; $w -lt 20; $w++) {
     Start-Sleep -Seconds 2
 }
 
+Log '--- [3/7] Removendo servico e diretorio do agente ---'
 sc.exe delete 'Zabbix Agent 2' > $null 2>&1
 if (-not (Get-Service -Name 'Zabbix Agent 2' -ErrorAction SilentlyContinue)) { $svcRemovido = 'removido' }
 
@@ -201,6 +321,7 @@ if (Test-Path -LiteralPath $confDir) {
     }
 } else { $dirRemovido = 'ausente' }
 
+Log '--- [4/7] Removendo atalhos, VBS e arquivos temporarios ---'
 $desktops = @()
 try { $desktops += [Environment]::GetFolderPath('Desktop') } catch {}
 try { $desktops += [Environment]::GetFolderPath('CommonDesktopDirectory') } catch {}
@@ -233,6 +354,7 @@ $hostRemovido = 'ausente'
 # $svcRemovido e $dirRemovido ja foram inicializados ANTES da remocao
 # (inicializar aqui os zerava e o relatorio sempre dizia "ausente").
 
+Log '--- [5/7] Removendo o cadastro deste PC no painel ---'
 $servidor = LerTxt 'server-ip.txt' '192.168.0.94'
 $porta = [int](LerTxt 'server-port.txt' '4598')
 $senhaZbx = LerTxt 'zabbix-senha.txt' 'zabbix'
@@ -250,6 +372,7 @@ try {
     } else { Log 'Cadastro deste PC nao encontrado no painel.' 'AVISO' }
 } catch { Log ("Falha ao remover cadastro no painel: " + $_.Exception.Message) 'AVISO' }
 
+Log '--- [6/7] Removendo o host deste PC no Zabbix ---'
 $apis = @("http://" + $servidor + ":8081/api_jsonrpc.php", "http://" + $servidor + ":" + $porta + "/zabbix-api")
 $token = $null
 $apiOk = $null
@@ -274,6 +397,7 @@ if ($token) {
     } catch { Log ("Falha ao remover host Zabbix: " + $_.Exception.Message) 'AVISO' }
 } else { Log 'Nao foi possivel autenticar na API do Zabbix para remover o host.' 'AVISO' }
 
+Log '--- [7/7] Resumo ---'
 $detalheFinal = 'tarefas=' + $tarefasRemovidas + ' | msi=' + $(if ($msiRemovido) { 'removido' } else { 'ausente' }) + ' | servico=' + $svcRemovido + ' | dir=' + $dirRemovido + ' | cadastro=' + $cadastroRemovido + ' | host=' + $hostRemovido
 Resultado 'OK' $detalheFinal
 Log '=== DESINSTALACAO CONCLUIDA ==='
@@ -298,4 +422,14 @@ $camposFinal = @(
 foreach ($a in $avisos) { $camposFinal += ('AVISO    : ' + $a) }
 $rodapeFinal = if ($avisos.Count -eq 0) { 'Este PC ficou limpo. Pode instalar de novo quando quiser.' } else { 'Revise os avisos acima antes de reinstalar.' }
 FecharResultado $tituloFinal $camposFinal $rodapeFinal $linhaTecnica
+
+# Resumo na JANELA VISIVEL (o bloco de notas abre logo em seguida)
+$corFinal = if ($avisos.Count -eq 0) { 'Green' } else { 'Yellow' }
+Write-Host ''
+Write-Host '  ============================================================' -ForegroundColor $corFinal
+Write-Host ('   ' + $tituloFinal) -ForegroundColor $corFinal
+foreach ($c in $camposFinal) { Write-Host ('   ' + $c) -ForegroundColor Gray }
+Write-Host '  ============================================================' -ForegroundColor $corFinal
+Write-Host ''
+
 Finalizar 0

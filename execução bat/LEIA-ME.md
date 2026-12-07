@@ -2,26 +2,29 @@
 
 Esta pasta contém o instalador único para os computadores Windows monitorados.
 
-## 📌 ARQUIVO ÚNICO — é só dar 2 cliques, SEM PISCAR JANELA
+## 📌 ARQUIVO ÚNICO — é só dar 2 cliques
 
 **`INSTALAR-1-CLIQUE.vbs`** — duplo-clique nele e **não digita nada**:
 
-1. Abre o **`INSTALAR.ps1` com janela oculta** (`-WindowStyle Hidden`) — **nenhuma tela de PowerShell pisca**
+1. Abre o **`INSTALAR.ps1` numa janela de console VISÍVEL**
 2. **Auto-eleva a Administrador** → aparece **somente o UAC "Sim"** (obrigatório para instalar o serviço)
-3. Tudo roda em silêncio: download do MSI, config, cadastro do PC, atalhos, tarefas
+3. **Janela com progresso em tempo real** ("Executando instalação...") — cada linha que está acontecendo (download do MSI, config, cadastro do PC, atalhos, tarefas) aparece rolando na janela e em `instalar.log`
 4. **`instalar.log`** é gravado em tempo real nesta pasta
-5. No final, o próprio `instalar.log` **abre no Bloco de Notas** para você ver tudo o que aconteceu
-6. Abre o Inventário TI **já logado** no navegador
+5. No final, abre em **Bloco de Notas** `instalar-resultado.txt` dizendo claramente:
+   - **`INSTALACAO CONCLUIDA COM SUCESSO`** (ou `INSTALACAO CONCLUIDA (com aviso)`) com o que foi feito, **ou**
+   - **`INSTALACAO FALHOU`** com o campo **`Motivo :`** explicando por quê — mande esse arquivo + `instalar.log`
+6. Na janela, aparece **"pressione qualquer tecla para fechar esta janela..."**; aperte qualquer tecla para fechar
+7. Abre o Inventário TI **já logado** no navegador
 
-> `INSTALAR.cmd` continua funcionando como wrapper de compatibilidade, mas **use o `.vbs`** para não ver nenhuma janela de console.
+> `INSTALAR.cmd` continua funcionando como wrapper de compatibilidade; ele abre o `.vbs` acima. **Use o `.vbs`.**
 >
-> **Sem flicker também depois de instalado:** as tarefas agendadas (auto-heal a cada 5 min e instalador silencioso no boot) rodam via **`EXECUTAR-AUTO-HEAL.vbs`** e **`instalar-silencioso.vbs`** com `WshShell.Run(cmd, 0, True)`. O `wscript.exe` não tem console e o `SW_HIDE` esconde o PowerShell **desde a criação** — o `-WindowStyle Hidden` sozinho ainda piscava por um instante quando o Agendador de Tarefas criava o processo. Nada mais abre janela periodicamente.
+> **Sem flicker para as tarefas agendadas (essas sim são silenciosas):** as tarefas agendadas (auto-heal a cada 5 min e instalador silencioso no boot) rodam via **`EXECUTAR-AUTO-HEAL.vbs`** e **`instalar-silencioso.vbs`** com `WshShell.Run(cmd, 0, True)`. O `wscript.exe` não tem console e o `SW_HIDE` esconde o PowerShell **desde a criação**. Nada mais abre janela periodicamente. **Só as tarefas agendadas ficam ocultas — o instalador e o desinstalador de 1 clique mostram tudo.**
 
 Tudo que é preciso estar na pasta (ela inteira):
 
 | Arquivo | O que faz |
 |---------|-----------|
-| **`INSTALAR-1-CLIQUE.vbs`** | **← duplo-clique aqui: instala oculto, sem flicker** |
+| **`INSTALAR-1-CLIQUE.vbs`** | **← duplo-clique aqui: instala com progresso + resultado** |
 | `INSTALAR.cmd` | Wrapper de compatibilidade (chama o VBS acima) |
 | `INSTALAR.ps1` | Orquestrador: auto-elevação, log `instalar.log`, descobre servidor, abre painel |
 | `instalar-tudo.bat` | Instalador do agente (MSI + config + serviço) |
@@ -36,10 +39,10 @@ Tudo que é preciso estar na pasta (ela inteira):
 | `EXECUTAR-BOOT.vbs` | Roda o auto-heal no boot e registra o evento BOOT no painel |
 | `EXECUTAR-REDE.vbs` | Roda o auto-heal quando a rede conecta/desconecta e registra o evento |
 | `registrar-tarefa-rede.ps1` | Cria a tarefa por evento do Windows (NetworkProfile 10000/10001) |
-| `INSTALAR-1-CLIQUE.vbs` | **← entry point recomendado: instala oculto, sem piscar** |
+| `INSTALAR-1-CLIQUE.vbs` | **← entry point recomendado: instala com progresso + resultado** |
 | `instalar-remoto.ps1` | Instala em outro PC da rede (ex.: 192.168.0.108) |
 | `verificar-agente.ps1` | Confirma se o agente de outro PC está conectado |
-| **`DESINSTALAR-1-CLIQUE.vbs`** | **← duplo-clique aqui: desinstala tudo (UAC uma vez, oculto)** |
+| **`DESINSTALAR-1-CLIQUE.vbs`** | **← duplo-clique aqui: desinstala tudo (UAC uma vez, com progresso + resultado)** |
 | `desinstalar.ps1` | Remove tarefas, serviço, MSI, config, atalhos, logs, cadastro no painel e host Zabbix |
 
 ## Logs (onde ver o que aconteceu)
@@ -67,9 +70,14 @@ Se precisar recriar os atalhos: execute `CRIAR-ATALHOS.ps1` (botão direito → 
 ## Como usar (usuário final, sem conhecimento técnico)
 
 1. Copie **esta pasta inteira** para o computador.
-2. Clique em **`INSTALAR.cmd`** (duplo clique).
+2. Clique em **`INSTALAR-1-CLIQUE.vbs`** (duplo clique).
 3. Clique **"Sim"** no UAC.
-4. Aguarde (~30 segundos). O painel do Inventário TI abrirá sozinho no navegador.
+4. **Acompanhe a janela**: o progresso rola em tempo real; aguarde até o
+   **Bloco de Notas** abrir com **`INSTALACAO CONCLUIDA COM SUCESSO`**
+   (ou **`INSTALACAO FALHOU`** + **Motivo**).
+5. Aperte **qualquer tecla** na janela para fechá-la.
+6. O painel do Inventário TI abrirá sozinho no navegador (ou use o atalho
+   **INVENTARIO TI - Abrir Painel** na Área de Trabalho).
 
 **Não é preciso:** baixar nada, editar arquivos, saber senhas ou configurar qualquer coisa. O instalador baixa o MSI oficial do Zabbix (17,6 MB) da CDN se ele ainda não estiver na pasta.
 
