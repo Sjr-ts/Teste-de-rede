@@ -12,6 +12,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 const arquivos = [
     'INSTALAR-1-CLIQUE.vbs', 'INSTALAR.cmd', 'INSTALAR.ps1', 'instalar-tudo.bat',
+    'instalar-msi.ps1',
     'DESINSTALAR-1-CLIQUE.vbs', 'desinstalar.ps1',
     'detect-server.ps1', 'gravar-config.ps1', 'registrar-pc.ps1', 'auto-heal.ps1',
     'verificar-agente.ps1', 'CRIAR-ATALHOS.ps1', 'instalar-remoto.ps1',
@@ -27,10 +28,13 @@ const bat = ler('instalar-tudo.bat');
 check(ler('INSTALAR.ps1').includes('instalar-resultado.txt'), 'INSTALAR.ps1 deve gravar resultado final');
 check(ler('INSTALAR.ps1').includes('motivo='), 'resultado do instalador deve incluir o motivo da falha');
 check(ler('desinstalar.ps1').includes('desinstalar-resultado.txt'), 'desinstalar.ps1 deve gravar resultado final');
-check(bat.includes('SERVER="%ZBX_SERVER%"'), 'MSI deve receber SERVER entre aspas');
-check(bat.includes('taskkill /F /IM zabbix_agent2.exe'), 'instalador deve limpar agente anterior antes do MSI');
-check(bat.includes('sc.exe delete "Zabbix Agent 2"'), 'instalador deve remover servico anterior antes do MSI');
-check(bat.includes('Limpando e tentando sem propriedade SERVER'), 'MSI deve ter fallback sem SERVER');
+check(bat.includes('instalar-msi.ps1'), 'bat deve chamar instalar-msi.ps1');
+check(bat.includes('-MsiPath'), 'bat deve passar -MsiPath para o .ps1');
+const msiPs = ler('instalar-msi.ps1');
+check(msiPs.includes('Esperar-InstallerLivre'), 'instalar-msi.ps1 deve esperar o Windows Installer');
+check(msiPs.includes('1618'), 'instalar-msi.ps1 deve tratar 1618');
+check(msiPs.includes('Obter-ProductCode'), 'instalar-msi.ps1 deve desinstalar o produto anterior');
+check(msiPs.includes('SERVER='), 'instalar-msi.ps1 deve aceitar SERVER');
 check(ler('INSTALAR.ps1').includes('msi='), 'resultado deve incluir trecho do log do MSI');
 check(bat.includes('gravar-config.ps1'), 'instalar-tudo deve chamar gravar-config.ps1');
 check(bat.includes('registrar-pc.ps1'), 'instalar-tudo deve chamar registrar-pc.ps1');
@@ -54,7 +58,10 @@ check(heal.includes('$env:COMPUTERNAME'), 'auto-heal deve usar o nome real do PC
 
 const des = ler('desinstalar.ps1');
 check(des.includes('Unregister-ScheduledTask'), 'desinstalar deve remover tarefas');
-check(des.includes('msiexec /x'), 'desinstalar deve remover o MSI');
+check(des.includes('ZabbixAgent-NetworkChange'), 'desinstalar deve remover tarefa de rede');
+check(des.includes('msiexec.exe'), 'desinstalar deve remover o MSI via msiexec');
+check(des.includes('Remove-Item -LiteralPath $confDir -Recurse'), 'desinstalar deve remover diretorio do agente');
+check(des.includes('svcRemovido'), 'desinstalar deve reportar servico');
 check(des.includes('-Method Delete'), 'desinstalar deve remover o cadastro no painel');
 check(des.includes('host.delete'), 'desinstalar deve remover o host Zabbix');
 

@@ -134,35 +134,22 @@ call :log "[OK] MSI ja presente."
 
 :msi_fim
 
-REM ---- Limpeza de residuos de tentativas anteriores (evita MSI 1603) ----
-call :log "[INFO] Limpando instalacao anterior do agente..."
-net stop "Zabbix Agent 2" >nul 2>&1
-taskkill /F /IM zabbix_agent2.exe >nul 2>&1
-ping -n 3 127.0.0.1 >nul 2>&1
-sc.exe delete "Zabbix Agent 2" >nul 2>&1
-if not exist "%ZBX_CONF_DIR%" goto :msi_sem_dir
-rd /s /q "%ZBX_CONF_DIR%" >nul 2>&1
-:msi_sem_dir
-
-REM ---- Instala / atualiza ----
-call :log "[INFO] Instalando Zabbix Agent 2 (SERVER=%ZBX_SERVER%)..."
-msiexec /i "%MSI_PATH%" SERVER="%ZBX_SERVER%" /qn /norestart /l*v "%TEMP%\zabbix_msi.log"
-set "MSI_RC=%errorlevel%"
-if "%MSI_RC%"=="0" goto :inst_ok
-if "%MSI_RC%"=="3010" goto :inst_ok
-call :log "[AVISO] MSI falhou (codigo %MSI_RC%). Limpando e tentando sem propriedade SERVER..."
-net stop "Zabbix Agent 2" >nul 2>&1
-taskkill /F /IM zabbix_agent2.exe >nul 2>&1
-ping -n 3 127.0.0.1 >nul 2>&1
-sc.exe delete "Zabbix Agent 2" >nul 2>&1
-if not exist "%ZBX_CONF_DIR%" goto :msi_sem_dir2
-rd /s /q "%ZBX_CONF_DIR%" >nul 2>&1
-:msi_sem_dir2
-msiexec /i "%MSI_PATH%" /qn /norestart /l*v "%TEMP%\zabbix_msi.log"
+REM ---- Instala via instalar-msi.ps1 (espera Installer + retry 1618/1603) ----
+REM O .ps1 para o servico, mata o processo, apaga o servico, remove o diretorio,
+REM desinstala o produto anterior (msiexec /x), espera o Windows Installer
+REM ficar livre e tenta com SERVER / sem SERVER com retry para 1618.
+if not exist "%SCRIPT_DIR%instalar-msi.ps1" goto :msi_ps_ausente
+call :log "[INFO] Instalando Zabbix Agent 2 via instalar-msi.ps1 (SERVER=%ZBX_SERVER%)..."
+powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%SCRIPT_DIR%instalar-msi.ps1" -MsiPath "%MSI_PATH%" -Server "%ZBX_SERVER%" -LogPath "%TEMP%\zabbix-install.log" -ConfDir "%ZBX_CONF_DIR%"
 set "MSI_RC=%errorlevel%"
 if "%MSI_RC%"=="0" goto :inst_ok
 if "%MSI_RC%"=="3010" goto :inst_ok
 goto :msi_erro
+
+:msi_ps_ausente
+call :log "[ERRO] instalar-msi.ps1 ausente na pasta do instalador."
+if "%SILENT%"=="0" pause
+exit /b 1
 
 :msi_erro
 call :log "[ERRO] Falha no MSI. Codigo %MSI_RC%. Log: %TEMP%\zabbix_msi.log"

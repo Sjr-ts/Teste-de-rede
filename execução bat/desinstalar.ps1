@@ -86,9 +86,18 @@ Log 'Parando servico Zabbix Agent 2...'
 net stop 'Zabbix Agent 2' > $null 2>&1
 
 $msi = Join-Path $dir 'zabbix_agent2-7.0.31-windows-amd64-openssl.msi'
+# Espera Installer livre antes do /x (evita 1618)
+for ($w = 0; $w -lt 15; $w++) {
+    $ocupado = @(Get-Process -Name 'msiexec' -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID })
+    if ($ocupado.Count -eq 0) { break }
+    Start-Sleep -Seconds 2
+}
 if (Test-Path -LiteralPath $msi) {
     Log 'Desinstalando pelo MSI baixado...'
-    msiexec /x "$msi" /qn /norestart /l*v "$env:TEMP\zabbix_uninstall_msi.log" | Out-Null
+    try {
+        $px = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', ('"' + $msi + '"'), '/qn', '/norestart', '/l*v', (Join-Path $env:TEMP 'zabbix_uninstall_msi.log')) -Wait -PassThru -WindowStyle Hidden
+        Log ("msiexec /x (msi) retornou " + $px.ExitCode)
+    } catch { Log ('AVISO: msiexec /x falhou: ' + $_.Exception.Message) 'AVISO' }
 } else {
     Log 'MSI ausente; procurando GUID no registro...'
     $chaves = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')
@@ -98,33 +107,60 @@ if (Test-Path -LiteralPath $msi) {
             if ($p -and $p.DisplayName -like 'Zabbix Agent 2*') {
                 $guid = Split-Path -LiteralPath $item.PSPath -Leaf
                 Log ("Desinstalando GUID " + $guid)
-                msiexec /x $guid /qn /norestart /l*v "$env:TEMP\zabbix_uninstall_msi.log" | Out-Null
+                try {
+                    $px = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $guid, '/qn', '/norestart', '/l*v', (Join-Path $env:TEMP 'zabbix_uninstall_msi.log')) -Wait -PassThru -WindowStyle Hidden
+                    Log ("msiexec /x (" + $guid + ") retornou " + $px.ExitCode)
+                } catch { Log ('AVISO: msiexec /x GUID falhou: ' + $_.Exception.Message) 'AVISO' }
             }
         }
     }
 }
 
-sc.exe delete 'Zabbix Agent 2' > $null 2>&1
+# Espera o Windows Installer ficar livre (evita 1618 no /x)
+for ($w = 0; $w -lt 20; $w++) {
+    $ocupado = @(Get-Process -Name 'msiexec' -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID })
+    if ($ocupado.Count -eq 0) { break }
+    Log ("Aguardando Windows Installer livre (" + $ocupado.Count + " msiexec)...") 'AVISO'
+    Start-Sleep -Seconds 2
+}
 
+sc.exe delete 'Zabbix Agent 2' > $null 2>&1
+if (-not (Get-Service -Name 'Zabbix Agent 2' -ErrorAction SilentlyContinue)) { $svcRemovido = 'removido' }
+
+# Forca remocao do diretorio do agente (residuo de instalacao parcial)
 $confDir = 'C:\Program Files\Zabbix Agent 2'
-foreach ($f in @('zabbix_agent2.conf', 'zabbix_agent2.log')) {
-    $p = Join-Path $confDir $f
-    if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop; Log ("Removido: " + $p) } catch {} }
-}
-$meta = Join-Path $confDir 'scripts\inv-meta.ps1'
-if (Test-Path -LiteralPath $meta) { try { Remove-Item -LiteralPath $meta -Force -ErrorAction Stop; Log 'Removido: inv-meta.ps1' } catch {} }
-$include = Join-Path $confDir 'zabbix_agent2.d'
-if (Test-Path -LiteralPath $include) {
-    Get-ChildItem -LiteralPath $include -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-    if (-not (Get-ChildItem -LiteralPath $include -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $include -Force -ErrorAction SilentlyContinue }
-}
 if (Test-Path -LiteralPath $confDir) {
-    $scriptsDir = Join-Path $confDir 'scripts'
-    if (Test-Path -LiteralPath $scriptsDir) {
-        if (-not (Get-ChildItem -LiteralPath $scriptsDir -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $scriptsDir -Force -ErrorAction SilentlyContinue }
+    try {
+        Remove-Item -LiteralPath $confDir -Recurse -Force -ErrorAction Stop
+        $dirRemovido = 'removido'
+        Log ("Diretorio removido: " + $confDir)
+    } catch {
+        # Fallback: remove o que conseguir
+        foreach ($f in @('zabbix_agent2.conf', 'zabbix_agent2.log')) {
+            $p = Join-Path $confDir $f
+            if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop; Log ("Removido: " + $p) } catch {} }
+        }
+        $meta = Join-Path $confDir 'scripts\inv-meta.ps1'
+        if (Test-Path -LiteralPath $meta) { try { Remove-Item -LiteralPath $meta -Force -ErrorAction Stop; Log 'Removido: inv-meta.ps1' } catch {} }
+        $include = Join-Path $confDir 'zabbix_agent2.d'
+        if (Test-Path -LiteralPath $include) {
+            Get-ChildItem -LiteralPath $include -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+            if (-not (Get-ChildItem -LiteralPath $include -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $include -Force -ErrorAction SilentlyContinue }
+        }
+        if (Test-Path -LiteralPath $confDir) {
+            $scriptsDir = Join-Path $confDir 'scripts'
+            if (Test-Path -LiteralPath $scriptsDir) {
+                if (-not (Get-ChildItem -LiteralPath $scriptsDir -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $scriptsDir -Force -ErrorAction SilentlyContinue }
+            }
+            if (-not (Get-ChildItem -LiteralPath $confDir -Force -ErrorAction SilentlyContinue)) {
+                Remove-Item -LiteralPath $confDir -Force -ErrorAction SilentlyContinue
+                $dirRemovido = 'removido'
+            } else {
+                Log ("AVISO: diretorio nao vazio apos limpeza: " + $confDir) 'AVISO'
+            }
+        } else { $dirRemovido = 'removido' }
     }
-    if (-not (Get-ChildItem -LiteralPath $confDir -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $confDir -Force -ErrorAction SilentlyContinue }
-}
+} else { $dirRemovido = 'ausente' }
 
 $desktops = @()
 try { $desktops += [Environment]::GetFolderPath('Desktop') } catch {}
@@ -139,17 +175,24 @@ foreach ($vbs in @('ABRIR-PAINEL.vbs', 'ABRIR-ZABBIX.vbs')) {
     $p = Join-Path $dir $vbs
     if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop; Log ("Removido: " + $vbs) } catch {} }
 }
+$msiRemovido = $false
 if (Test-Path -LiteralPath $msi) { try { Remove-Item -LiteralPath $msi -Force -ErrorAction Stop; $msiRemovido = $true
-    Log 'MSI baixado removido' } catch {} }
+    Log 'MSI baixado removido' } catch { Log ('AVISO: MSI nao removido: ' + $_.Exception.Message) 'AVISO' } }
 
-foreach ($nome in @('zabbix-install.log', 'zabbix_msi.log', 'zabbix-registro-pc.log', 'zabbix-selfheal.log', 'zbx-schtasks.log', 'inv-ip-detectado.txt', 'zabbix_uninstall_msi.log')) {
+foreach ($nome in @('zabbix-install.log', 'zabbix_msi.log', 'zabbix-registro-pc.log', 'zabbix-selfheal.log', 'zbx-schtasks.log', 'inv-ip-detectado.txt', 'zabbix_uninstall_msi.log', 'instalar-resultado.txt', 'desinstalar-resultado.txt')) {
     $p = Join-Path $env:TEMP $nome
     if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop } catch {} }
 }
+# Resultado do instalador na pasta da pasta tambem
+foreach ($nome in @('instalar-resultado.txt', 'instalar.log', 'desinstalar.log')) {
+    $p = Join-Path $dir $nome
+    if (Test-Path -LiteralPath $p -and $nome -ne 'desinstalar.log') { try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop } catch {} }
+}
 
-$msiRemovido = $false
 $cadastroRemovido = 'ausente'
 $hostRemovido = 'ausente'
+$svcRemovido = 'ausente'
+$dirRemovido = 'ausente'
 
 $servidor = LerTxt 'server-ip.txt' '192.168.0.94'
 $porta = [int](LerTxt 'server-port.txt' '4598')
@@ -192,7 +235,7 @@ if ($token) {
     } catch { Log ("Falha ao remover host Zabbix: " + $_.Exception.Message) 'AVISO' }
 } else { Log 'Nao foi possivel autenticar na API do Zabbix para remover o host.' 'AVISO' }
 
-$detalheFinal = 'tarefas=' + $tarefasRemovidas + ' | msi=' + $(if ($msiRemovido) { 'removido' } else { 'ausente' }) + ' | cadastro=' + $cadastroRemovido + ' | host=' + $hostRemovido
+$detalheFinal = 'tarefas=' + $tarefasRemovidas + ' | msi=' + $(if ($msiRemovido) { 'removido' } else { 'ausente' }) + ' | servico=' + $svcRemovido + ' | dir=' + $dirRemovido + ' | cadastro=' + $cadastroRemovido + ' | host=' + $hostRemovido
 Resultado 'OK' $detalheFinal
 Log '=== DESINSTALACAO CONCLUIDA ==='
 Finalizar 0
