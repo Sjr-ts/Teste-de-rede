@@ -123,6 +123,14 @@ check(/function Finalizar[\s\S]{0,400}?if \(-not \$Elevado\)/.test(des2),
     'desinstalar.ps1: Finalizar deve abrir o notepad so na janela NAO elevada');
 // Regressao: UAC recusado reportava exit 0
 check(des2.includes('Finalizar $rcElev'), 'desinstalar.ps1 deve devolver o exit code real da elevacao');
+// Regressao extra: desinstalador tao rigoroso quanto o instalador
+check(des2.includes('$destinoInvalido') && des2.includes('DESINSTALACAO FALHOU'),
+    'desinstalar.ps1 deve falhar rapido se server-ip/port apontarem servidor antigo');
+check(des2.includes('$cadastroAindaPresente') && des2.includes('$hostAindaPresente'),
+    'desinstalar.ps1 deve confirmar que cadastro e host sumiram apos remocao');
+check(des2.includes('confirmacao=cadastro-'), 'desinstalar.ps1 deve registrar confirmacao no STATUS final');
+check(des2.includes('AINDA PRESENTE'), 'desinstalar.ps1 deve avisar se cadastro/host ainda existirem');
+
 
 // ================= JANELA VISIVEL + PROGRESSO + PAUSA + NAO TRAVAR =================
 // O usuario pediu, nos dois "1 clique": janela de console VISIVEL com

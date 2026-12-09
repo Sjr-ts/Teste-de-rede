@@ -159,6 +159,38 @@ Log '=== DESINSTALADOR INVENTARIO TI - 1 CLIQUE ==='
 Resultado 'EM_ANDAMENTO' 'Iniciando desinstalacao'
 Log ("pasta: " + $dir)
 
+# Mesma regra do instalador: se esta copia aponta para servidor antigo,
+# NAO remove cadastro/host no destino errado. Falha rapido, antes do UAC.
+$destinoInvalido = $null
+$ipCfg = Join-Path $dir 'server-ip.txt'
+if (Test-Path -LiteralPath $ipCfg) {
+    $vIp = (Get-Content -LiteralPath $ipCfg -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($vIp) { $vIp = "$vIp".Trim() }
+    if ($vIp -and $vIp -ne '192.168.0.94') { $destinoInvalido = 'server-ip.txt=' + $vIp + ' (oficial: 192.168.0.94)' }
+}
+$portaCfg = Join-Path $dir 'server-port.txt'
+if (-not $destinoInvalido -and (Test-Path -LiteralPath $portaCfg)) {
+    $vPorta = (Get-Content -LiteralPath $portaCfg -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($vPorta) { $vPorta = "$vPorta".Trim() }
+    if ($vPorta -and $vPorta -ne '4598') { $destinoInvalido = 'server-port.txt=' + $vPorta + ' (oficial: 4598)' }
+}
+if ($destinoInvalido) {
+    $motivoDestino = $destinoInvalido + '. Apague esta pasta, baixe o main ATUAL e copie a pasta "execução bat" inteira de novo.'
+    $tecDestino = '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] STATUS=ERRO | motivo=' + $motivoDestino
+    Resultado 'ERRO' $motivoDestino
+    Log $motivoDestino 'ERRO'
+    FecharResultado 'DESINSTALACAO FALHOU' @(
+        'Status   : FALHOU (destino antigo)',
+        ('Motivo   : ' + $destinoInvalido),
+        'Servidor : 192.168.0.94:4598'
+    ) 'Baixe o codigo ATUAL do main e copie a pasta "execução bat" inteira antes de desinstalar.' $tecDestino
+    Write-Host ''
+    Write-Host '  DESINSTALACAO FALHOU - destino antigo na pasta.' -ForegroundColor Red
+    Write-Host ('  ' + $destinoInvalido) -ForegroundColor Yellow
+    Write-Host ''
+    Finalizar 1
+}
+
 if (-not (EhAdmin)) {
     Resultado 'AGUARDANDO' 'Aguardando elevacao UAC'
     Log 'Nao-admin. Solicitando UAC...' 'AVISO'
@@ -397,8 +429,27 @@ if ($token) {
     } catch { Log ("Falha ao remover host Zabbix: " + $_.Exception.Message) 'AVISO' }
 } else { Log 'Nao foi possivel autenticar na API do Zabbix para remover o host.' 'AVISO' }
 
+# ---- Verificacao REAL apos remocao (evita relatorio otimista) ----
+$cadastroAindaPresente = $false
+if ($sess) {
+    try {
+        $dbPos = Invoke-RestMethod -WebSession $sess -Uri ("http://" + $servidor + ":" + $porta + "/api/data") -TimeoutSec 15
+        $cadastroAindaPresente = @($dbPos.computadores | Where-Object { "$($_.nomePc)" -eq $env:COMPUTERNAME }).Count -gt 0
+    } catch { }
+}
+$hostAindaPresente = $false
+if ($token -and $apiOk) {
+    try {
+        $bCheck = @{ jsonrpc = '2.0'; method = 'host.get'; params = @{ output = @('hostid', 'host'); filter = @{ host = @($env:COMPUTERNAME) } }; id = 4; auth = $token } | ConvertTo-Json -Compress -Depth 8
+        $hostsPos = (Invoke-RestMethod -Uri $apiOk -Method Post -Body $bCheck -ContentType 'application/json-rpc' -TimeoutSec 10).result
+        $hostAindaPresente = @($hostsPos).Count -gt 0
+    } catch { }
+}
+if ($cadastroAindaPresente) { Log ("AVISO: cadastro de " + $env:COMPUTERNAME + " AINDA presente no painel apos a remocao.") 'AVISO' }
+if ($hostAindaPresente) { Log ("AVISO: host de " + $env:COMPUTERNAME + " AINDA presente no Zabbix apos a remocao.") 'AVISO' }
+
 Log '--- [7/7] Resumo ---'
-$detalheFinal = 'tarefas=' + $tarefasRemovidas + ' | msi=' + $(if ($msiRemovido) { 'removido' } else { 'ausente' }) + ' | servico=' + $svcRemovido + ' | dir=' + $dirRemovido + ' | cadastro=' + $cadastroRemovido + ' | host=' + $hostRemovido
+$detalheFinal = 'tarefas=' + $tarefasRemovidas + ' | msi=' + $(if ($msiRemovido) { 'removido' } else { 'ausente' }) + ' | servico=' + $svcRemovido + ' | dir=' + $dirRemovido + ' | cadastro=' + $cadastroRemovido + ' | host=' + $hostRemovido + ' | confirmacao=cadastro-' + $(if ($cadastroAindaPresente) { 'PRESENTE' } else { 'ausente-ok' }) + '/host-' + $(if ($hostAindaPresente) { 'PRESENTE' } else { 'ausente-ok' })
 Resultado 'OK' $detalheFinal
 Log '=== DESINSTALACAO CONCLUIDA ==='
 
@@ -409,6 +460,8 @@ if ($svcRemovido -ne 'removido') { $avisos += 'Servico Zabbix Agent 2 nao confir
 if ($dirRemovido -ne 'removido' -and $dirRemovido -ne 'ausente') { $avisos += 'Diretorio do agente nao foi removido por completo (pode precisar de reboot).' }
 if ($cadastroRemovido -eq 'ausente') { $avisos += 'Este PC nao estava cadastrado no painel (ou o servidor nao respondeu).' }
 if ($hostRemovido -eq 'ausente') { $avisos += 'Host deste PC nao foi encontrado no Zabbix (pode ja ter sido removido).' }
+if ($cadastroAindaPresente) { $avisos += 'O cadastro deste PC AINDA esta no painel apos a desinstalacao - verifique 192.168.0.94:4598.' }
+if ($hostAindaPresente) { $avisos += 'O host deste PC AINDA esta no Zabbix apos a desinstalacao.' }
 $tituloFinal = if ($avisos.Count -eq 0) { 'DESINSTALACAO CONCLUIDA' } else { 'DESINSTALACAO CONCLUIDA (com avisos)' }
 $camposFinal = @(
     ('Status   : CONCLUIDO'),
@@ -416,8 +469,8 @@ $camposFinal = @(
     ('Servico  : ' + $svcRemovido),
     ('Diretorio: ' + $dirRemovido),
     ('MSI      : ' + $(if ($msiRemovido) { 'removido' } else { 'ausente' })),
-    ('Painel   : cadastro ' + $cadastroRemovido),
-    ('Zabbix   : host ' + $hostRemovido)
+    ('Painel   : cadastro ' + $cadastroRemovido + $(if ($cadastroAindaPresente) { ' (AINDA PRESENTE)' } else { ' (confirmado ausente)' })),
+    ('Zabbix   : host ' + $hostRemovido + $(if ($hostAindaPresente) { ' (AINDA PRESENTE)' } else { ' (confirmado ausente)' }))
 )
 foreach ($a in $avisos) { $camposFinal += ('AVISO    : ' + $a) }
 $rodapeFinal = if ($avisos.Count -eq 0) { 'Este PC ficou limpo. Pode instalar de novo quando quiser.' } else { 'Revise os avisos acima antes de reinstalar.' }
