@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 #  ESTABILIZA a .238 apos a migracao para a .94
 #  Uso (na maquina .238, como Administrador):
 #     powershell -ExecutionPolicy Bypass -File scripts\estabilizar-238.ps1

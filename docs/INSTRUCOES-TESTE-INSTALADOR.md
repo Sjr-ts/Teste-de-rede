@@ -39,7 +39,7 @@
 | Painel Inventário TI (`.94:4598`) | `admin` | **`admin123`** |
 | Zabbix na `.94` | `Admin` | **`zabbix`** |
 | PostgreSQL do Zabbix | `zabbix` | `ZbxTi2026!` |
-| Zabbix na `.238` (legado) | `Admin` | `Monitor2026!` |
+| Zabbix na `.238` (legado) | `Admin` | `<senha-legado>` |
 | GitHub | — | PAT `ghp_...` (usuário `suporte04-BA`) |
 
 ---

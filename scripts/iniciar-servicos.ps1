@@ -1,4 +1,4 @@
-# ================================================
+﻿# ================================================
 # Inventario TI - Auto-start de servicos no logon
 # -----------------------------------------------
 # Sobe automaticamente ao entrar no Windows:

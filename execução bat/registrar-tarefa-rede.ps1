@@ -1,4 +1,4 @@
-# Registra tarefa agendada disparada por evento de REDE (conectou/desconectou).
+﻿# Registra tarefa agendada disparada por evento de REDE (conectou/desconectou).
 # Roda o EXECUTAR-REDE.vbs (wscript, sem console) -> auto-heal -Evento REDE.
 $dir = $PSScriptRoot
 if (-not $dir) { $dir = Split-Path -Parent $MyInvocation.MyCommand.Path }

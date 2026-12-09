@@ -62,7 +62,15 @@ const WEBHOOK_SECRET = (() => {
 const alertasWebhook = [];
 app.post('/api/zabbix/webhook', (req, res) => {
     const token = String(req.headers['x-webhook-token'] || '');
-    if (!WEBHOOK_SECRET || token !== WEBHOOK_SECRET) {
+    // Comparacao em tempo CONSTANTE (crypto.timingSafeEqual): token !== era
+    // vulneravel a ataque de timing por rede local.
+    const tokenOk = (() => {
+        if (!WEBHOOK_SECRET) return false;
+        const a = Buffer.from(token), b = Buffer.from(WEBHOOK_SECRET);
+        if (a.length !== b.length || a.length === 0) return false;
+        return crypto.timingSafeEqual(a, b);
+    })();
+    if (!tokenOk) {
         console.warn('[zabbix-webhook] rejeitado: token invalido');
         return res.status(401).json({ error: 'Token invalido ou webhook nao configurado (monitor/webhook-secret.json).' });
     }
@@ -100,6 +108,16 @@ function _registrarFalhaLogin(ip) {
     e.n += 1;
     _loginTentativas.set(ip, e);
 }
+
+// Podador do rate limit: IPs que erraram UMA vez e nunca mais voltaram ficavam
+// no Map para sempre (vazamento lento em 100+ PCs com IPs novos por DHCP).
+// A cada 10 min remove entradas cuja janela de 10 min ja expirou.
+setInterval(() => {
+    const agora = Date.now();
+    for (const [ip, e] of _loginTentativas) {
+        if (agora - e.primeiro > 10 * 60 * 1000) _loginTentativas.delete(ip);
+    }
+}, 10 * 60 * 1000).unref();
 
 app.post('/api/auth/login', (req, res) => {
     // Usa SEMPRE o IP real do socket: X-Forwarded-For pode ser forjado pelo
@@ -140,6 +158,18 @@ function requireAdminApi(req, res, next) {
     const u = authMw.sessaoDeReq(req);
     if (!u) return res.status(401).json({ error: 'Nao autenticado. Faca login.' });
     if (u.perfil !== 'ADMIN') return res.status(403).json({ error: 'Restrito a administradores (ADMIN).' });
+    req.usuario = u;
+    next();
+}
+// Perfil operacional: ADMIN ou TECNICO (USUARIO = somente leitura).
+// Usado em acoes de operacao (ack, sincronizar, ciclo, resolver alerta) que nao
+// mexem no inventario/cadastros - isso e reservado ao requireAdminApi.
+function requireTecnicoApi(req, res, next) {
+    const u = authMw.sessaoDeReq(req);
+    if (!u) return res.status(401).json({ error: 'Nao autenticado. Faca login.' });
+    if (u.perfil !== 'ADMIN' && u.perfil !== 'TECNICO') {
+        return res.status(403).json({ error: 'Restrito a perfis TECNICO/ADMIN.' });
+    }
     req.usuario = u;
     next();
 }
@@ -279,7 +309,10 @@ async function enriquecerPainelComZabbix(painel) {
                         ? null : null; // configuracao do coletor em monitor/service.js
                     let janelasPingMs = 180000;
                     try {
-                        const mcfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'monitor', 'config.json'), 'utf8'));
+                        // getConfig() devolve o config ja carregado (mesmo arquivo
+                        // do monitor/config.json): antes lia o arquivo COM sync em
+                        // toda linha do painel - leitura de disco por host.
+                        const mcfg = (monitor && monitor.getConfig) ? monitor.getConfig() : null;
                         const s = ((mcfg && mcfg.coletor && mcfg.coletor.intervaloSegundos) || 60) * 3;
                         janelasPingMs = Math.max(60000, s * 1000);
                     } catch (e) {}
@@ -496,7 +529,9 @@ app.get('/api/data', (req, res) => {
         res.type('application/json').send(raw);
     } catch (e) { res.status(404).json({}); }
 });
-app.post('/api/data', (req, res) => {
+// Escrita de INTEIRO o banco: somente ADMIN (antes qualquer perfil autenticado
+// podia sobrescrever todo o data.json).
+app.post('/api/data', requireAdminApi, (req, res) => {
     try {
         const body = req.body || {};
         const current = lerJsonSeguro(DATA_FILE, {});
@@ -660,7 +695,7 @@ app.get('/api/alertas', (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/alertas/resolver', (req, res) => {
+app.post('/api/alertas/resolver', requireTecnicoApi, (req, res) => {
     try {
         const db = lerJsonSeguro(DATA_FILE, {});
         const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(String) : [];
@@ -680,12 +715,24 @@ app.post('/api/alertas/resolver', (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/upload', (req, res) => {
+app.post('/api/upload', requireAdminApi, (req, res) => {
     try {
         const { filename, data } = req.body || {};
-        const base64 = (data || '').split(',').pop();
+        // Whitelist de extensoes: impede upload de .html/.js (stored XSS via
+        // /uploads) e de executaveis. Limite de 8MB por arquivo (o global do
+        // express.json e 10mb e serve para as demais APIs).
+        const EXT_OK = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.txt', '.csv', '.log']);
+        const base64 = String(data || '').split(',').pop();
         const buf = Buffer.from(base64, 'base64');
-        const safe = (filename || 'upload.bin').replace(/[^a-zA-Z0-9._-]/g, '_');
+        if (buf.length > 8 * 1024 * 1024) {
+            return res.status(413).json({ error: 'Arquivo maior que 8 MB.' });
+        }
+        const nome = path.basename(String(filename || 'upload.bin'));
+        const ext = path.extname(nome).toLowerCase();
+        if (!EXT_OK.has(ext)) {
+            return res.status(400).json({ error: 'Tipo nao permitido: ' + (ext || '(sem extensao)') + '. Permitidos: ' + [...EXT_OK].join(' ') });
+        }
+        const safe = nome.replace(/[^a-zA-Z0-9._-]/g, '_');
         const outPath = path.join(__dirname, 'uploads', Date.now() + '_' + safe);
         fs.writeFileSync(outPath, buf);
         res.json({ url: '/uploads/' + path.basename(outPath) });
@@ -844,7 +891,7 @@ app.get('/api/computadores/:id', (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/computadores', (req, res) => {
+app.post('/api/computadores', requireAdminApi, (req, res) => {
     try {
         const b = req.body || {};
         if (!String(b.nomePc || '').trim()) return res.status(400).json({ error: 'nomePc obrigatorio' });
@@ -872,7 +919,7 @@ app.post('/api/computadores', (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.put('/api/computadores/:id', (req, res) => {
+app.put('/api/computadores/:id', requireAdminApi, (req, res) => {
     try {
         const b = req.body || {};
         const db = lerJsonSeguro(DATA_FILE, { computadores: [] });
@@ -916,7 +963,7 @@ app.patch('/api/computadores/bulk-status', (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.delete('/api/computadores/:id', (req, res) => {
+app.delete('/api/computadores/:id', requireAdminApi, (req, res) => {
     try {
         const db = lerJsonSeguro(DATA_FILE, { computadores: [] });
         const comps = Array.isArray(db.computadores) ? db.computadores : [];
@@ -1032,9 +1079,13 @@ app.get('/api/logs', (req, res) => {
 // ==================== MONITORAMENTO ====================
 app.get('/api/monitor/painel', async (req, res) => {
     try {
-        const painel = monitor.obterPainel();
+        // let (NAO const): antes era const + reatribuicao dentro do try ->
+        // TypeError engolido pelo catch vazio e o painel SAIA SEM o enriquecimento
+        // Zabbix (hosts sem estado/agenteOk em /api/monitor/painel).
+        let painel = monitor.obterPainel();
         // Usa o MESMO enriquecimento do SSE para garantir consistencia absoluta
-        try { painel = await enriquecerPainelComZabbix(painel); } catch (e) {}
+        try { painel = await enriquecerPainelComZabbix(painel); }
+        catch (e) { console.warn('[painel] enriquecimento Zabbix falhou: ' + e.message); }
         res.json(painel);
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -1125,7 +1176,7 @@ app.get('/api/monitor/host/:ip', (req, res) => {
     catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/monitor/ciclo', async (req, res) => {
+app.post('/api/monitor/ciclo', requireTecnicoApi, async (req, res) => {
     try { await monitor.executarCiclo(); res.json({ ok: true }); }
     catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -1134,7 +1185,15 @@ app.get('/api/monitor/config', requireAdminApi, (req, res) => res.json(monitor.g
 app.post('/api/monitor/config', requireAdminApi, (req, res) => {
     try {
         const CONFIG_PATH = path.join(__dirname, 'monitor', 'config.json');
-        fs.writeFileSync(CONFIG_PATH, JSON.stringify(req.body, null, 2), 'utf8');
+        const b = req.body;
+        // Corpo precisa ser um OBJETO: antes aceitava qualquer coisa (array,
+        // string) e gravava direto - escrita NAO atomica podia deixar o
+        // config.json truncado se o processo caisse no meio, e o require() no
+        // boot derrubava o servidor inteiro.
+        if (!b || typeof b !== 'object' || Array.isArray(b)) {
+            return res.status(400).json({ error: 'Corpo deve ser um objeto JSON (a configuracao completa).' });
+        }
+        gravarJsonAtomico(CONFIG_PATH, b);
         monitor.recarregarConfig();
         res.json({ ok: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -1144,7 +1203,7 @@ app.get('/api/monitor/targets', (req, res) => {
     try { res.json(store.lerAlvos()); }
     catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/api/monitor/targets', (req, res) => {
+app.post('/api/monitor/targets', requireAdminApi, (req, res) => {
     try {
         const fs2 = require('fs');
         const TARGETS_PATH = path.join(__dirname, 'monitor', 'data', 'targets.json');
@@ -1189,7 +1248,7 @@ app.get('/api/monitor/alertas', (req, res) => {
     try { res.json(store.lerAlertas()); }
     catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/api/monitor/alertas', (req, res) => {
+app.post('/api/monitor/alertas', requireAdminApi, (req, res) => {
     try {
         const fs2 = require('fs');
         fs2.writeFileSync(path.join(__dirname, 'monitor', 'data', 'alerts.json'), JSON.stringify(req.body, null, 2));
@@ -1203,16 +1262,6 @@ let _alertasConhecidos = new Map();
 try { store.lerAlertas().forEach(a => _alertasConhecidos.set(a.id, a.estado)); } catch (e) {}
 let _zbStatusAnterior = null; // rastreia se Zabbix estava online/offline
 monitor.aoFinalizarCiclo(async function(painel) {
-    // Inclui metricas mock de todos os hosts mock
-    const mockIps = (painel.linhas || [])
-        .filter(l => l.ip === '192.168.0.220')
-        .map(l => l.ip);
-    const mockData = {};
-    for (const ip of mockIps) {
-        const m = monitor.getMockMetricas(ip);
-        if (m) mockData[ip] = m;
-    }
-    painel.mockMetricas = mockData;
     // Usa o MESMO enriquecimento da API para evitar piscar INDISP. no SSE
     try { painel = await enriquecerPainelComZabbix(painel); } catch (e) {}
     sseBroadcast('painel', painel);
@@ -1344,7 +1393,7 @@ app.get('/api/zabbix/hosts', async (req, res) => {
 
 // Sincronizacao COMPLETA: hosts + manutencoes (le o data.json do servidor).
 // Corrige o bug antigo que chamava zb.sincronizarHosts() (funcao inexistente).
-app.post('/api/zabbix/sincronizar', async (req, res) => {
+app.post('/api/zabbix/sincronizar', requireTecnicoApi, async (req, res) => {
     try {
         const zb = require('./monitor/zabbix-bridge');
         const db = carregarDados();
@@ -1403,19 +1452,22 @@ app.post('/api/zabbix/config', requireAdminApi, (req, res) => {
 // Permite que outras maquinas (ex.: servidor .94:4598) consultem o Zabbix
 // deste servidor via porta 5903, que ja e acessivel na LAN. Resolve o caso
 // em que a porta 8081 nao e alcancavel a partir de outra maquina.
-// Rota FORA de /api para nao exigir sessao do app (Zabbix tem auth propria).
+// Exige SESSAO do painel (requireAuthApi): sem isso era um proxy ABERTO com
+// CORS * — qualquer um da LAN conseguia usar o relay para tentar login no
+// Zabbix (todas as tentativas chegam como 127.0.0.1, burlando protecao por IP)
+// e ler a versao do Zabbix. Consumidores (pagina de diagnostico no mesmo
+// origem, scripts com login previo, teste isolado com cookie) continuam OK.
 // Usa express.raw() para capturar o body bruto (application/json-rpc nao e
 // parseado pelo express.json() padrao).
 app.options('/zabbix-api', (req, res) => {
+    // Sem 'Access-Control-Allow-Origin: *': proxy exige sessao do painel.
     res.set({
-        'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'POST, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type'
     });
     res.status(204).end();
 });
-app.post('/zabbix-api', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
-    res.set('Access-Control-Allow-Origin', '*');
+app.post('/zabbix-api', requireAuthApi, express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
     const body = (Buffer.isBuffer(req.body) ? req.body.toString('utf8') : JSON.stringify(req.body || {}));
     // Zabbix local na .94: o proxy aponta para o Docker publicado em 8081.
     const options = {
@@ -1453,7 +1505,7 @@ app.post('/zabbix-api', express.raw({ type: '*/*', limit: '5mb' }), (req, res) =
 
 // ---- Armazenamento ----
 // ---- Zabbix: sincronizar hosts do inventario ----
-app.post('/api/zabbix/sincronizar-inventario', async (req, res) => {
+app.post('/api/zabbix/sincronizar-inventario', requireTecnicoApi, async (req, res) => {
     try {
         const zb = require('./monitor/zabbix-bridge');
         const dados = req.body && Array.isArray(req.body.computadores)
@@ -1465,7 +1517,7 @@ app.post('/api/zabbix/sincronizar-inventario', async (req, res) => {
 });
 
 // ---- Zabbix: sincronizar manutencoes (proximaManutencao + ordens abertas) ----
-app.post('/api/zabbix/sincronizar-manutencoes', async (req, res) => {
+app.post('/api/zabbix/sincronizar-manutencoes', requireTecnicoApi, async (req, res) => {
     try {
         const zb = require('./monitor/zabbix-bridge');
         const db = carregarDados();
@@ -1480,7 +1532,7 @@ app.post('/api/zabbix/sincronizar-manutencoes', async (req, res) => {
 // ---- Zabbix: sincronizar IPs do cadastro a partir do Zabbix (IP adaptativo) ----
 // Le os IPs reportados pelos agentes ativos (auto-registro) e atualiza
 // data.json. Idempotente — so escreve quando ha diferenca real.
-app.post('/api/zabbix/sincronizar-ips', async (req, res) => {
+app.post('/api/zabbix/sincronizar-ips', requireTecnicoApi, async (req, res) => {
     try {
         const zb = require('./monitor/zabbix-bridge');
         const db = carregarDados();
@@ -1491,7 +1543,7 @@ app.post('/api/zabbix/sincronizar-ips', async (req, res) => {
 });
 
 // ---- Zabbix: garantir dashboard "Inventario TI" (idempotente) ----
-app.post('/api/zabbix/dashboard', async (req, res) => {
+app.post('/api/zabbix/dashboard', requireTecnicoApi, async (req, res) => {
     try {
         const zb = require('./monitor/zabbix-bridge');
         const urlPainel = (req.body && req.body.urlPainel) || `http://${req.hostname}:5903/index.html`;
@@ -1575,7 +1627,7 @@ setInterval(async () => {
 }, 10000);
 
 // ---- Zabbix: reconhecer problema (acknowledge) — aceita eventid unico ou eventids[] (massa) ----
-app.post('/api/zabbix/problemas/ack', async (req, res) => {
+app.post('/api/zabbix/problemas/ack', requireTecnicoApi, async (req, res) => {
     try {
         const body = req.body || {};
         // Normaliza para lista: eventids[] (massa) ou eventid (unico)
@@ -1655,7 +1707,7 @@ app.get('/api/monitor/falhas', (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/monitor/limpar-antigos', (req, res) => {
+app.post('/api/monitor/limpar-antigos', requireTecnicoApi, (req, res) => {
     try {
         const dias = parseInt(req.body.dias) || 30;
         const removidos = store.limparAntigos(dias);
@@ -1666,7 +1718,7 @@ app.post('/api/monitor/limpar-antigos', (req, res) => {
 // ---- Ciclo de coleta ----
 const hojeStr = () => new Date().toISOString().slice(0, 10);
 
-app.post('/api/monitor/agregar', async (req, res) => {
+app.post('/api/monitor/agregar', requireTecnicoApi, async (req, res) => {
     try {
         const dia = (req.body && req.body.dia) || hojeStr();
         const resultado = store.agregarDia(dia);
@@ -1674,7 +1726,7 @@ app.post('/api/monitor/agregar', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/monitor/agregar-hoje', async (req, res) => {
+app.post('/api/monitor/agregar-hoje', requireTecnicoApi, async (req, res) => {
     try {
         const resultado = store.agregarDia(hojeStr());
         res.json({ ok: true });

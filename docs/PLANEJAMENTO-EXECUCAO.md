@@ -23,7 +23,7 @@
 |---|---|---|---|
 | **Inventário TI (app)** | `admin` | **`admin123`** | login do painel, `registrar-pc.ps1`, `auto-heal.ps1`, KPIs no final do instalador |
 | **Zabbix na .94 (oficial)** | `Admin` | **`zabbix`** | `monitor/zabbix-config.json` da .94 (Zabbix local) |
-| Zabbix na .238 (antigo) | `Admin` | `Monitor2026!` | proxy `/zabbix-api` da .238, legado |
+| Zabbix na .238 (antigo) | `Admin` | `<senha-legado>` | proxy `/zabbix-api` da .238, legado |
 | PostgreSQL do Zabbix | `zabbix` | `ZbxTi2026!` | `docker-compose.zabbix.yml` (variável `ZBX_DB_PASS`) |
 | Token automação do app | — | `agt_...` (fora do git) | `/api/auth/me` com Bearer — **não serve para GitHub** |
 | GitHub PAT | — | **`ghp_...` / `github_pat_...`** | push dos commits pendentes na .94 (a fornecer pelo usuário) |
@@ -87,7 +87,7 @@ Commits recentes (todos publicados):
 O `instalar-tudo.bat` exibia no final:
 
 ```
-Zabbix: http://< server>:8081  (Admin / Monitor2026!)
+Zabbix: http://< server>:8081  (Admin / <senha-legado>)
 ```
 
 Isso estava **errado para a .94** (senha é `zabbix`). Agora lê `zabbix-senha.txt` e mostra a senha correta do servidor detectado.
@@ -233,7 +233,7 @@ GH_PAT=ghp_... scripts/push-com-pat.sh
 | Sintoma | Causa | Solução |
 |---|---|---|
 | `Login Zabbix: falhou` no cliente | sem Zabbix local | ignorar (esperado) |
-| `Login Zabbix: falhou` na .94 | senha errada no `zabbix-config.json` | usar `zabbix` para local / `Monitor2026!` para proxy |
+| `Login Zabbix: falhou` na .94 | senha errada no `zabbix-config.json` | usar `zabbix` para local / `<senha-legado>` para proxy |
 | CPU/RAM `Indisp.` no painel .94 | agente ainda aponta .238 | conferir portproxy + item clock no Zabbix .94 |
 | Instalador não acha servidor | faltam `server-ip.txt`/`server-port.txt` | copiar pasta inteira do repo |
 | URL `http://ip:4598   /...` | espaço no `server-port.txt` | já sanitizado no `.bat` |

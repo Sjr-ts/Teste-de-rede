@@ -1,4 +1,4 @@
-# Grava a configuracao do Zabbix Agent 2 + script de IP adaptativo.
+﻿# Grava a configuracao do Zabbix Agent 2 + script de IP adaptativo.
 #
 # Uso (pelo instalar-tudo.bat, que ja detectou o servidor):
 #   powershell -File gravar-config.ps1 -Server 192.168.0.167

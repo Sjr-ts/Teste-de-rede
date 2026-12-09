@@ -132,8 +132,9 @@ async function main() {
         const zcfg = await get('/api/zabbix/config');
         verificar('Zabbix status/config', zstatus.status === 200 && zstatus.data.configurado && zcfg.status === 200 && zcfg.data.url.includes('127.0.0.1:8081'));
 
+        // /zabbix-api exige SESSAO do painel (requireAuthApi): envia o cookie.
         const proxy = await fetch(base + '/zabbix-api', {
-            method: 'POST', headers: { 'Content-Type': 'application/json-rpc' },
+            method: 'POST', headers: { 'Content-Type': 'application/json-rpc', Cookie: cookie },
             body: JSON.stringify({ jsonrpc: '2.0', method: 'apiinfo.version', params: {}, id: 1 })
         });
         const pj = await proxy.json();

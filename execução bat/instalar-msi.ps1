@@ -1,4 +1,4 @@
-# Instala Zabbix Agent 2 via MSI com espera do Windows Installer + retry.
+﻿# Instala Zabbix Agent 2 via MSI com espera do Windows Installer + retry.
 # Causa dos erros 1618 (outra instalacao em andamento) e 1603 (residuo):
 # o msiexec era chamado logo apos uma tentativa falha, com o Installer ocupado.
 param(
@@ -146,6 +146,49 @@ function Executar-Msi([string[]]$argms, [string]$rotulo, [int]$limiteSeg = 300) 
     return $rc
 }
 
+# Cria a infraestrutura de rollback do Windows Installer + reinicia o servico
+# + re-registra o msiexec. Caso REAL capturado (PC VERONICA 09/12/2026): com
+# erro 1402 no log verbose, a chave
+# HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\Rollback\Scripts
+# NAO existe (system error 2 = nao encontrado); sem ela todo MSI falha com
+# 1603 - inclusive o do Zabbix. O doc oficial (Windows Installer Error
+# Messages 1402: "Could not open key: [2]. System error [3].") nao prescreve
+# recuperacao; o remedio padrao da comunidade Microsoft e recriar a chave,
+# reiniciar msiserver e re-registrar msiexec. Requer admin (ja elevado).
+function Reparar-WindowsInstaller {
+    Log 'Reparando Windows Installer (erro 1402 Rollback\Scripts): chave + servico + registro...'
+    $base = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\Rollback\Scripts'
+    try {
+        if (-not (Test-Path -LiteralPath $base)) {
+            New-Item -Path $base -Force -ErrorAction Stop | Out-Null
+            Log 'Criada chave ausente: HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\Rollback\Scripts'
+        }
+    } catch { Log ('AVISO: nao consegui criar a chave Rollback\Scripts: ' + $_.Exception.Message) }
+
+    # SYSTEM (msiserver roda como LocalSystem) + Administrators com FullControl
+    try {
+        $acl = Get-Acl -LiteralPath $base -ErrorAction Stop
+        $inh = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit
+        $prop = [System.Security.AccessControl.PropagationFlags]::None
+        $tipo = [System.Security.AccessControl.AccessControlType]::Allow
+        $dirs = [System.Security.AccessControl.RegistryRights]::FullControl
+        foreach ($sid in @('S-1-5-18', 'S-1-5-32-544')) {
+            $sidObj = New-Object System.Security.Principal.SecurityIdentifier $sid
+            $regra = New-Object System.Security.AccessControl.RegistryAccessRule($sidObj, $dirs, $inh, $prop, $tipo)
+            $acl.SetAccessRule($regra)
+        }
+        Set-Acl -LiteralPath $base -AclObject $acl -ErrorAction Stop
+    } catch { Log ('AVISO: nao consegui ajustar permissoes da chave: ' + $_.Exception.Message) }
+
+    try {
+        Stop-Service -Name msiserver -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+        Start-Service -Name msiserver -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+    } catch { }
+    try { & msiexec.exe /regserver 2>$null | Out-Null } catch { }
+}
+
 # Remove residuo: desinstala QUALQUER produto Zabbix (COM + registro) e para
 # servico/processo/diretorio do agente. Chamado antes da 1a tentativa e apos
 # cada falha (1603 = resido de instalacao anterior e a causa classica).
@@ -186,6 +229,10 @@ if (-not (Esperar-InstallerLivre 15)) {
 
 # ---- 2) Remove residuo do produto anterior (evita 1603) ----
 Remover-Residuo
+# Chave interna do Installer ausente (erro 1402 + Rollback\Scripts no log)?
+if (-not (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\Rollback\Scripts')) {
+    Reparar-WindowsInstaller
+}
 
 # ---- 3) Instala com retry para 1618 (outra instalacao em andamento) ----
 $tentativas = @()
@@ -220,9 +267,11 @@ foreach ($t in $tentativas) {
             $saiuCedo = $true
             break
         }
-        # Outro erro (1603 etc): limpa residuo (produto + servico + diretorio)
-        # e tenta de novo / proxima variante.
+        # Outro erro (1603 etc): repara o Windows Installer (caso real:
+        # erro 1402 em Rollback\Scripts), limpa residuo (produto + servico +
+        # diretorio) e tenta de novo / proxima variante.
         Log ('Falha ' + $rc + ' em ' + $t.Rotulo + '. Limpando residuo...')
+        if ($rc -eq 1603) { Reparar-WindowsInstaller }
         Remover-Residuo
         Start-Sleep -Seconds 2
     }

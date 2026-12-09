@@ -43,10 +43,10 @@ Antes da correção, a página tinha valores **hardcoded para a `.238`**:
 
 ```javascript
 const PORTA_INV = 5903, PORTA_ZBX = 8081;
-const CRED = { inv:{u:'admin',s:'admin123'}, zbx:{u:'Admin',s:'Monitor2026!'} };
+const CRED = { inv:{u:'admin',s:'admin123'}, zbx:{u:'Admin',s:'<senha-legado>'} };
 ```
 
-Na `.94`, o painel está na **4598** e o Zabbix é remoto (proxy), com senha **`zabbix`** no Zabbix local ou **`Monitor2026!`** no proxy. Por isso o auto-login falhava, embora os painéis abrissem normalmente.
+Na `.94`, o painel está na **4598** e o Zabbix é remoto (proxy), com senha **`zabbix`** no Zabbix local ou **`<senha-legado>`** no proxy. Por isso o auto-login falhava, embora os painéis abrissem normalmente.
 
 ### Correção aplicada (commit pendente na `.94`)
 
@@ -54,7 +54,7 @@ Na `.94`, o painel está na **4598** e o Zabbix é remoto (proxy), com senha **`
 
 - usa a **porta atual** quando aberto via HTTP (5903 ou 4598) e tenta `[4598, 5903]` quando aberto como `file://`;
 - tenta Zabbix **local (8081)** e, se falhar, o **proxy `/zabbix-api`** na porta do painel;
-- para o proxy tenta `Monitor2026!` e depois `zabbix`; para o local tenta `zabbix` e depois `Monitor2026!`;
+- para o proxy tenta `<senha-legado>` e depois `zabbix`; para o local tenta `zabbix` e depois `<senha-legado>`;
 - não marca mais "falhou" quando o Zabbix está disponível só via proxy.
 
 `server.cjs` (commit `5e2c806`) agora responde `OPTIONS`/CORS no proxy, permitindo o fetch mesmo com a página aberta via `file://`.
@@ -121,7 +121,7 @@ Arquivo: `monitor/zabbix-config.json`
 {
   "apiUrl": "http://192.168.0.238:5903/zabbix-api",
   "usuario": "Admin",
-  "senha": "Monitor2026!"
+  "senha": "<senha-legado>"
 }
 ```
 
@@ -153,7 +153,7 @@ $r = Invoke-WebRequest 'http://192.168.0.238:5903/zabbix-api' -Method Post -Cont
 ### Login via proxy
 
 ```powershell
-$body = '{"jsonrpc":"2.0","method":"user.login","id":1,"params":{"username":"Admin","password":"Monitor2026!"}}'
+$body = '{"jsonrpc":"2.0","method":"user.login","id":1,"params":{"username":"Admin","password":"<senha-legado>"}}'
 $r = Invoke-WebRequest 'http://192.168.0.238:5903/zabbix-api' -Method Post -ContentType 'application/json-rpc' -Body $body -TimeoutSec 10 -UseBasicParsing
 [System.Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()) | ConvertFrom-Json
 # result = <token>
@@ -171,7 +171,7 @@ node --check server.cjs
 
 ```powershell
 $api='http://192.168.0.238:8081/api_jsonrpc.php'
-$b=@{jsonrpc='2.0';method='user.login';id=1;params=@{username='Admin';password='Monitor2026!'}}|ConvertTo-Json
+$b=@{jsonrpc='2.0';method='user.login';id=1;params=@{username='Admin';password='<senha-legado>'}}|ConvertTo-Json
 $a=(Invoke-RestMethod $api -Method Post -ContentType 'application/json-rpc' -Body $b).result
 $p=@{jsonrpc='2.0';method='item.get';id=1;auth=$a;params=@{output=@('key_','lastvalue','lastclock');hostids=@('10684');limit=10}}|ConvertTo-Json -Depth 8
 Invoke-RestMethod $api -Method Post -ContentType 'application/json-rpc' -Body $p |

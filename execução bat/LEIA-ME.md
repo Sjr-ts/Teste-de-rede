@@ -18,7 +18,7 @@ Esta pasta contém o instalador único para os computadores Windows monitorados.
 
 > `INSTALAR.cmd` continua funcionando como wrapper de compatibilidade; ele abre o `.vbs` acima. **Use o `.vbs`.**
 >
-> **Sem flicker para as tarefas agendadas (essas sim são silenciosas):** as tarefas agendadas (auto-heal a cada 5 min e instalador silencioso no boot) rodam via **`EXECUTAR-AUTO-HEAL.vbs`** e **`instalar-silencioso.vbs`** com `WshShell.Run(cmd, 0, True)`. O `wscript.exe` não tem console e o `SW_HIDE` esconde o PowerShell **desde a criação**. Nada mais abre janela periodicamente. **Só as tarefas agendadas ficam ocultas — o instalador e o desinstalador de 1 clique mostram tudo.**
+> **Sem flicker para as tarefas agendadas (essas sim são silenciosas):** as tarefas agendadas (auto-heal a cada 5 min e instalador silencioso no boot) rodam via **`EXECUTAR-AUTO-HEAL.vbs`** e **`instalar-silencioso.vbs`**. `EXECUTAR-AUTO-HEAL.vbs` chama `WshShell.Run cmd, 0, True`; `instalar-silencioso.vbs` chama `WshShell.Run "cmd /c ...", 0, False`. O `wscript.exe` não tem console e o `SW_HIDE` (0) esconde o processo **desde a criação**. Nada mais abre janela periodicamente. **Só as tarefas agendadas ficam ocultas — o instalador e o desinstalador de 1 clique mostram tudo.**
 
 Tudo que é preciso estar na pasta (ela inteira):
 
@@ -39,7 +39,8 @@ Tudo que é preciso estar na pasta (ela inteira):
 | `EXECUTAR-BOOT.vbs` | Roda o auto-heal no boot e registra o evento BOOT no painel |
 | `EXECUTAR-REDE.vbs` | Roda o auto-heal quando a rede conecta/desconecta e registra o evento |
 | `registrar-tarefa-rede.ps1` | Cria a tarefa por evento do Windows (NetworkProfile 10000/10001) |
-| `INSTALAR-1-CLIQUE.vbs` | **← entry point recomendado: instala com progresso + resultado** |
+| `instalar-msi.ps1` | Instala o MSI oficial com espera do Windows Installer, retry e reparo automatico |
+| `registrar-pc.ps1` | Auto-cadastro confirmado do PC no painel (valida via /api/data) |
 | `instalar-remoto.ps1` | Instala em outro PC da rede (ex.: 192.168.0.108) |
 | `verificar-agente.ps1` | Confirma se o agente de outro PC está conectado |
 | **`DESINSTALAR-1-CLIQUE.vbs`** | **← duplo-clique aqui: desinstala tudo (UAC uma vez, com progresso + resultado)** |
@@ -134,7 +135,7 @@ A ação **"Inventario TI - Auto-registro de agentes"** do Zabbix foi configurad
 4. **Marcar inventário automático** (`inventory_mode=0`)
 5. **Tag** `inventario_origem=autoreg` (identifica veio do instalador)
 
-Ou seja: **basta rodar `INSTALAR.cmd` no PC novo** — em até ~1 min o host aparece no Zabbix com template vinculado e começam a chegar dados reais. Nada de configurar à mão.
+Ou seja: **basta rodar `INSTALAR-1-CLIQUE.vbs` no PC novo** — em até ~1 min o host aparece no Zabbix com template vinculado e começam a chegar dados reais. Nada de configurar à mão.
 
 Para ver os hosts: painel do Inventário TI → seção **HOSTS ZABBIX** (lista todos, com status "Conectado/Sem Agente" e o template de cada um).
 
@@ -154,16 +155,20 @@ O `auto-heal.ps1` garante automaticamente que:
 
 Tudo é logado em `%TEMP%\zabbix-selfheal.log`. Ou seja: **o PC se re-registra sozinho no Zabbix** após qualquer reboot, queda de rede ou troca de IP — sem ninguém mexer.
 
-## Situacao atual do TERM-COMPRAS10 (diagnostico 23/11/2026)
+## Situacao atual do TERM-COMPRAS10 (diagnostico verificado 09/12/2026)
 
 | Verificacao | Resultado |
 |-------------|-----------|
-| Ping (ICMP) | ✅ OK (RTT 0.7ms) |
+| Ping (ICMP) | ✅ OK |
 | Porta 10050 (agente Zabbix) | ❌ FECHADA |
-| Agente no Zabbix (`available`) | ❌ 0 = indisponível |
-| Problema ativo no Zabbix | "Zabbix agent is not available" desde 11/11 |
+| Itens do agente no Zabbix (tipo 0/7) | ❌ `lastclock=0` — nenhum item coletado |
+| Disponibilidade do agente ativo | ❌ `zabbix[host,active_agent,available]=0` |
+| Disponibilidade no painel | ✅ PC listado (ICMP); CPU/RAM/DISCO/GPU `Indisp.` sem agente |
 
-**Ou seja: o PC responde ping, mas o AGENTE não está rodando nele.** O instalador está pronto e correto — falta **executá-lo no próprio PC .108** (acesso remoto foi negado sem credenciais admin).
+**Ou seja: o PC responde ping, mas o AGENTE não está instalado nele.** O painel
+e o servidor estão corretos; falta **executar o instalador no próprio PC .108**
+com UAC (Sim). Nenhum dado é inventado: sem agente conectado, as colunas ficam
+`Indisp.`, e quando o agente conecta elas preenchem com `(Zabbix)`.
 
 ### Como instalar no .108
 
@@ -173,7 +178,7 @@ Tudo é logado em `%TEMP%\zabbix-selfheal.log`. Ou seja: **o PC se re-registra s
 ```
 Ele copia a pasta pro PC e dispara o instalador silenciosamente.
 
-**Opção B (sem senha):** copie a pasta `execução bat` inteira pro PC .108 (pen drive/rede) e rode **`INSTALAR.cmd`** como Administrador **naquele PC**.
+**Opção B (sem senha):** copie a pasta `execução bat` inteira pro PC .108 (pen drive/rede) e rode **`INSTALAR-1-CLIQUE.vbs`** **naquele PC** (ele pede UAC/Sim; não é preciso abrir PowerShell como admin).
 
 Depois confirme com:
 ```powershell
@@ -185,7 +190,7 @@ O resultado deve virar `>>> AGENTE CONECTADO — OK!` e o Zabbix `available: 1`.
 
 | Sistema | Endereço | Usuário | Senha |
 |---------|----------|---------|-------|
-| Inventário TI | `http://<IP>:<PORTA>` (`server-port.txt`, padrão `5903`) | `admin` | `admin123` |
+| Inventário TI | `http://<IP>:<PORTA>` (`server-ip.txt` + `server-port.txt`; oficial `192.168.0.94:4598`) | `admin` | `admin123` |
 | Zabbix | `http://<IP>:8081` | `Admin` | `zabbix` (`zabbix-senha.txt`) |
 
 ## Execução silenciosa

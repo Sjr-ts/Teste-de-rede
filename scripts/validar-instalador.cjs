@@ -253,6 +253,17 @@ for (const nome of arquivos) {
     check(!txt.includes('..\\'), 'referencia fora da pasta em ' + nome);
     check(!txt.includes('../'), 'referencia fora da pasta em ' + nome);
 }
+
+// ============== BOM UTF-8 OBRIGATORIO EM .ps1 (PowerShell 5.1) ==============
+// Sem BOM o PS 5.1 le o arquivo como ANSI -> acentos viram mojibake
+// ("execuÃ§Ã£o") no Bloco de Notas/logs e Test-Path -LiteralPath com acento
+// falha (bug real em instalar-remoto.ps1). O .bat NAO leva BOM (o cmd quebra).
+const BOM = Buffer.from([0xEF, 0xBB, 0xBF]);
+for (const nome of arquivos.filter(n => n.toLowerCase().endsWith('.ps1'))) {
+    const buf = fs.readFileSync(path.join(root, nome));
+    check(buf.length >= 3 && buf[0] === BOM[0] && buf[1] === BOM[1] && buf[2] === BOM[2],
+        nome + ': precisa comecar com BOM UTF-8 (EF BB BF) para o PowerShell 5.1');
+}
 check(!fs.existsSync(path.join(root, 'EXECUTAR-VIGIA.vbs')), 'vigia do servidor nao deve ir no cliente');
 
 console.log('instalador OK: todos os caminhos apontam para 192.168.0.94:4598');

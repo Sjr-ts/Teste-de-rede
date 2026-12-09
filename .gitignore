@@ -60,3 +60,8 @@ monitor/data/targets.json
 monitor/data/targets.json.bak-*
 api-data-dump.json
 *.bak-*
+
+# ===================== DESPEJO / VERSOES LOCAIS (nunca versionar) =====================
+df.txt
+readmePc2
+uploads/

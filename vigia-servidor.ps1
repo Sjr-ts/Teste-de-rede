@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # VIGIA DO SERVIDOR - Inventario TI (porta configuravel)
 #
 # Roda como TAREFA AGENDADA a cada 1 minuto. Se o servidor nao responder em

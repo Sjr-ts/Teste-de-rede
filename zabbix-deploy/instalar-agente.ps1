@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # Instalacao remota do Zabbix Agent 2 — COMPATIBILIDADE
 #
 # ATENCAO: este script legado foi SUBSTITUIDO pelo instalador unico:

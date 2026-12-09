@@ -1,4 +1,4 @@
-param([switch]$Elevado, [switch]$Oculto)
+﻿param([switch]$Elevado, [switch]$Oculto)
 
 $ErrorActionPreference = 'Continue'
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -439,24 +439,32 @@ try {
 } catch { Log ("Falha ao remover cadastro no painel: " + $_.Exception.Message) 'AVISO' }
 
 Log '--- [6/7] Removendo o host deste PC no Zabbix ---'
+# O proxy /zabbix-api exige SESSAO do painel (requireAuthApi no server.cjs):
+# repassa o $sess do login do painel em TODAS as chamadas. A API direta em 8081
+# ignora o cookie, entao o helper serve para os dois caminhos.
+function Chamar-Zabbix([string]$Uri, [string]$Body, [int]$Timeout = 10) {
+    $p = @{ Uri = $Uri; Method = 'Post'; Body = $Body; ContentType = 'application/json-rpc'; TimeoutSec = $Timeout }
+    if ($sess) { $p.WebSession = $sess }
+    Invoke-RestMethod @p
+}
 $apis = @("http://" + $servidor + ":8081/api_jsonrpc.php", "http://" + $servidor + ":" + $porta + "/zabbix-api")
 $token = $null
 $apiOk = $null
 foreach ($api in $apis) {
     try {
         $b = @{ jsonrpc = '2.0'; method = 'user.login'; params = @{ username = 'Admin'; password = $senhaZbx }; id = 1 } | ConvertTo-Json -Compress
-        $r = Invoke-RestMethod -Uri $api -Method Post -Body $b -ContentType 'application/json-rpc' -TimeoutSec 10
+        $r = Chamar-Zabbix $api $b
         if ($r.result) { $token = $r.result; $apiOk = $api; break }
     } catch {}
 }
 if ($token) {
     try {
         $b2 = @{ jsonrpc = '2.0'; method = 'host.get'; params = @{ output = @('hostid', 'host'); filter = @{ host = @($env:COMPUTERNAME) } }; id = 2; auth = $token } | ConvertTo-Json -Compress -Depth 8
-        $hosts = (Invoke-RestMethod -Uri $apiOk -Method Post -Body $b2 -ContentType 'application/json-rpc' -TimeoutSec 10).result
+        $hosts = (Chamar-Zabbix $apiOk $b2).result
         if ($hosts -and $hosts.Count -gt 0) {
             $ids = @($hosts | ForEach-Object { $_.hostid })
             $b3 = @{ jsonrpc = '2.0'; method = 'host.delete'; params = $ids; id = 3; auth = $token } | ConvertTo-Json -Compress
-            Invoke-RestMethod -Uri $apiOk -Method Post -Body $b3 -ContentType 'application/json-rpc' -TimeoutSec 15 | Out-Null
+            Chamar-Zabbix $apiOk $b3 15 | Out-Null
             $hostRemovido = $env:COMPUTERNAME
             Log ("Host Zabbix removido: " + $env:COMPUTERNAME)
         } else { Log 'Host Zabbix nao encontrado.' 'AVISO' }
@@ -475,7 +483,7 @@ $hostAindaPresente = $false
 if ($token -and $apiOk) {
     try {
         $bCheck = @{ jsonrpc = '2.0'; method = 'host.get'; params = @{ output = @('hostid', 'host'); filter = @{ host = @($env:COMPUTERNAME) } }; id = 4; auth = $token } | ConvertTo-Json -Compress -Depth 8
-        $hostsPos = (Invoke-RestMethod -Uri $apiOk -Method Post -Body $bCheck -ContentType 'application/json-rpc' -TimeoutSec 10).result
+        $hostsPos = (Chamar-Zabbix $apiOk $bCheck).result
         $hostAindaPresente = @($hostsPos).Count -gt 0
     } catch { }
 }

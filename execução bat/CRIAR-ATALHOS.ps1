@@ -1,4 +1,4 @@
-# Cria atalhos na Area de Trabalho para abrir Painel e Zabbix sem depender de IP fixo.
+﻿# Cria atalhos na Area de Trabalho para abrir Painel e Zabbix sem depender de IP fixo.
 #
 # Corrigido em 26/11/2026:
 #  - CAMINHO AUTOSSUFICIENTE: antes usava um caminho hardcoded do servidor;

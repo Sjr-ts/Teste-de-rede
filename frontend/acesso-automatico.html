@@ -33,7 +33,7 @@
 // ============================================================================
 const CRED = {
   inv:  { u: 'admin', s: 'admin123' },
-  zbx:  { u: 'Admin', s: 'Monitor2026!' }
+  zbx:  { u: 'Admin', s: 'zabbix' }
 };
 // IPs candidatos — servidor LOCAL/nome + REDE INTEIRA derivada do IP real.
 // Antes: apenas 192.168.0.100-129 — o servidor em .238 ficava FORA e o acesso
@@ -90,7 +90,7 @@ async function testarZabbix(ip) {
   // Tenta, em ordem:
   //   1) Zabbix LOCAL na porta 8081 (/api_jsonrpc.php)
   //   2) PROXY Zabbix na porta do painel (/zabbix-api) — serve quando o
-  //      servidor nao tem Zabbix local (ex.: .94 usa o Zabbix da .238 via proxy).
+  //      Zabbix local nao responde direto; o proxy exige sessao do painel.
   // Qualquer resposta HTTP legivel (200/412/404) prova que ha um servidor.
   const tentativas = [
     { porta: PORTA_ZBX, caminho: '/api_jsonrpc.php' },
@@ -156,7 +156,7 @@ async function acharServidor() {
   const z = await testarZabbix(ip);
   if (z) {
     const url = 'http://' + z.ip + ':' + z.porta + z.caminho;
-    const senhas = z.porta === PORTA_ZBX ? ['zabbix', 'Monitor2026!'] : ['Monitor2026!', 'zabbix'];
+    const senhas = ['zabbix']; // senha atual do Zabbix local (zabbix-senha.txt do instalador)
     let entrou = false;
     for (const senha of senhas) {
       try {

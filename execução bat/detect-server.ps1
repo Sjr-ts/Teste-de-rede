@@ -1,4 +1,4 @@
-# Detecta o IP do servidor Inventario TI / Zabbix.
+﻿# Detecta o IP do servidor Inventario TI / Zabbix.
 # Saida: um IP (ex.: 192.168.0.94 ou 127.0.0.1) - usado pelo instalador
 #        para passar SERVER= ao msiexec (exigido pelo LaunchCondition do MSI)
 #        e pelo INSTALAR.ps1/atalhos para abrir o painel.

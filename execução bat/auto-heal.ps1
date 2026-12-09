@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 #  AGENTE AUTOCURATIVO - Zabbix Agent 2 (Windows)
 #  Roda via tarefa agendada (boot + a cada 5 min) e garante que o agente:
 #    1) Esta RODANDO (reinicia se parou)
@@ -154,6 +154,7 @@ $serverIp = Get-ServerIp $serverAtual
 $ipReal = Get-IpReal
 $mudou = $false
 $ipMudou = $false
+$ipAntigoMeta = '' # valor ANTIGO do HostMetadata (capturado ANTES de regravar o conf)
 
 # IP adaptativo SEM UserParameter: o Agent 2 nao consegue executar cmd.exe
 # neste Windows ("Acesso negado" ate para "echo OK"). O metadata e gravado
@@ -172,6 +173,8 @@ if (-not $mMeta.Success) {
     $txt = $txt.TrimEnd() + "`r`nHostMetadata=$metaEsperado`r`n"
     $mudou = $true; Log "Corrigido: HostMetadata gravado ($metaEsperado)."
 } elseif ($mMeta.Groups[1].Value.Trim() -ne $metaEsperado) {
+    # Captura o IP ANTIGO aqui: o conf ainda nao foi regravado ($txt so em memoria).
+    $ipAntigoMeta = $mMeta.Groups[1].Value
     $txt = $txt -replace '(?m)^HostMetadata=.*$', "HostMetadata=$metaEsperado"
     $mudou = $true; $ipMudou = $true; Log "Corrigido: IP mudou -> HostMetadata=$metaEsperado."
 }
@@ -195,9 +198,11 @@ if ($mudou) {
     Start-Sleep -Seconds 3
 }
 if ($ipMudou) {
+    # Usa o valor capturado ANTES da regravacao: ler o conf agora devolveria o
+    # IP NOVO (o arquivo ja foi reescrito) e o evento TROCA_IP mentia.
     $ipAntigo = ''
-    $mA = [regex]::Match((Get-Content $conf -Raw), '(?m)^HostMetadata=inventario-ti (\S+)')
-    if ($mA.Success) { $ipAntigo = $mA.Groups[1].Value }
+    $mAnt = [regex]::Match("$ipAntigoMeta", '^inventario-ti (\S+)')
+    if ($mAnt.Success) { $ipAntigo = $mAnt.Groups[1].Value }
     EnviarIpParaAplicacao $ipReal $serverIp
     ReportarEvento 'TROCA_IP' $ipReal ("IP anterior: " + $(if ($ipAntigo) { $ipAntigo } else { 'desconhecido' }))
 }

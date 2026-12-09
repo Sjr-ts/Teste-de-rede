@@ -151,10 +151,10 @@ var MOCK_LOGS = [
 // MOCK FUNCTIONS
 // ==========================================
 function mockAuth(user, pass) {
-    var creds = { admin: { senha: 'admin123', perfil: 'ADMIN', nome: 'Administrador' }, tecnico: { senha: '123456', perfil: 'TECNICO', nome: 'Tecnico de TI' }, usuario: { senha: '123456', perfil: 'USUARIO', nome: 'Usuario Comum' }, 'joao.silva': { senha: '123456', perfil: 'USUARIO', nome: 'Joao Silva' }, 'maria.santos': { senha: '123456', perfil: 'USUARIO', nome: 'Maria Santos' }, 'pedro.costa': { senha: '123456', perfil: 'TECNICO', nome: 'Pedro Costa' }, 'ana.oliveira': { senha: '123456', perfil: 'USUARIO', nome: 'Ana Oliveira' }, 'carlos.pereira': { senha: '123456', perfil: 'TECNICO', nome: 'Carlos Pereira' }, 'lucia.ferreira': { senha: '123456', perfil: 'USUARIO', nome: 'Lucia Ferreira' } };
-    var c = creds[user];
-    if (!c || c.senha!== pass) return null;
-    return { token: 'mock-token-' + user + '-' + Date.now(), username: user, nomeCompleto: c.nome, perfil: c.perfil, expiresIn: 1800000 };
+    // MOCK DESATIVADO (USE_MOCK=false, nunca e ligado): este mapa trazia as
+    // senhas REAIS do painel embutidas no JS publico. Sempre falha agora -
+    // o login de verdade e feito pelo /api/auth/login do servidor.
+    return null;
 }
 
 function computeCycle(eq) {

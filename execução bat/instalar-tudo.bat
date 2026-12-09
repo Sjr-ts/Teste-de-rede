@@ -126,9 +126,22 @@ REM quando o servico esta rodando E o cadastro no painel esta confirmado.
 if not "%SILENT%"=="1" goto :ja_instalado_fim
 sc query "Zabbix Agent 2" | findstr /i "RUNNING" >nul 2>&1
 if errorlevel 1 goto :ja_instalado_fim
-powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$ok=$false; try { $s=$null; $b=@{username='admin';senha='admin123'}|ConvertTo-Json -Compress; $null=Invoke-WebRequest -SessionVariable s -Uri ('http://%ZBX_SERVER%:%ZBX_PORT%/api/auth/login') -Method Post -ContentType 'application/json' -Body $b -TimeoutSec 8; $d=Invoke-RestMethod -WebSession $s -Uri ('http://%ZBX_SERVER%:%ZBX_PORT%/api/data') -TimeoutSec 8; $ok=@($d.computadores | Where-Object {$_.nomePc -eq $env:COMPUTERNAME}).Count -gt 0 } catch { }; if($ok){exit 0}else{exit 1}"
-if errorlevel 1 goto :ja_instalado_fim
+REM Exit codes do PowerShell: 0=cadastrado | 1=painel respondeu mas o PC nao
+REM esta la | 2=painel INACESSIVEL (rede/servidor fora). Antes qualquer codigo
+REM != 0 caia em :ja_instalado_fim e o MSI era reinstalado A CADA BOOT com o
+REM servidor desligado (boot lento + risco real de 1618/1603). Com a rede fora
+REM reinstalando nao registraria nada - o auto-heal faz o auto-registro assim
+REM que a rede voltar, entao aqui a postura certa e NAO reinstalar.
+powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$ok=$false; $alcancou=$false; try { $s=$null; $b=@{username='admin';senha='admin123'}|ConvertTo-Json -Compress; $null=Invoke-WebRequest -SessionVariable s -Uri ('http://%ZBX_SERVER%:%ZBX_PORT%/api/auth/login') -Method Post -ContentType 'application/json' -Body $b -TimeoutSec 8; $d=Invoke-RestMethod -WebSession $s -Uri ('http://%ZBX_SERVER%:%ZBX_PORT%/api/data') -TimeoutSec 8; $alcancou=$true; $ok=@($d.computadores | Where-Object {$_.nomePc -eq $env:COMPUTERNAME}).Count -gt 0 } catch { }; if($ok){exit 0}; if($alcancou){exit 1}; exit 2"
+set "CHK_RC=%errorlevel%"
+if "%CHK_RC%"=="0" goto :ja_instalado_ok
+if "%CHK_RC%"=="2" goto :ja_instalado_sem_rede
+goto :ja_instalado_fim
+:ja_instalado_ok
 call :log "[OK] Ja instalado e cadastrado - pulando reinstalacao da tarefa silenciosa."
+exit /b 0
+:ja_instalado_sem_rede
+call :log "[INFO] Servidor do painel indisponivel agora - servico OK, sem reinstalar nada."
 exit /b 0
 :ja_instalado_fim
 

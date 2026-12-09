@@ -40,7 +40,7 @@ Conclusão: a configuração do Zabbix local está correta. O dado de `.108` est
 - `registrar-pc.ps1` envia `POST /api/computadores/auto-registro` para `.94:4598`.
 - `auto-heal.ps1` usa `atualizarIp=true` com `$env:COMPUTERNAME`.
 - `verificar-agente.ps1` consulta a API da `.94`.
-- Nenhum arquivo contém `192.168.0.238` ou `Monitor2026!`.
+- Nenhum arquivo do instalador contém o IP antigo nem a senha legada do proxy.
 
 ## 4. IP adaptativo (sandbox na porta 4599)
 

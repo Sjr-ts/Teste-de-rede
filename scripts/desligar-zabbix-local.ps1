@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 #  DESLIGA DEFINITIVAMENTE o Zabbix SERVER desta maquina
 #  Uso (na maquina ANTIGA, ex.: .238):
 #     powershell -ExecutionPolicy Bypass -File scripts\desligar-zabbix-local.ps1

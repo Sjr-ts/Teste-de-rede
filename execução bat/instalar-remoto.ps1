@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 #  INSTALAR AGENTE REMOTO no PC 192.168.0.108
 #  Copia a pasta "execução bat" para o PC alvo e executa o instalador la.
 #  Uso (como Administrador):

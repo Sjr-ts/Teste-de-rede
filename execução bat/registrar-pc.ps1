@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 #  AUTO-CADASTRO DO PC NO INVENTARIO (chamado pelo instalar-tudo.bat)
 #  Coleta dados REAIS do Windows e envia para a aplicacao. Nao inventa nada:
 #  campo desconhecido fica vazio para o suporte completar depois.

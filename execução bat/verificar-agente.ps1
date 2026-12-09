@@ -1,8 +1,8 @@
-# =============================================================================
+﻿# =============================================================================
 #  VERIFICAR AGENTE — checa se o PC está com ping OK e agente Zabbix conectado
-#  Uso: .\verificar-agente.ps1 -Computador 192.168.0.108
+#  Uso: .\verificar-agente.ps1 [-Computador NOME-ou-IP]   (padrao: este PC)
 # =============================================================================
-param([string]$Computador = '192.168.0.108')
+param([string]$Computador = $env:COMPUTERNAME)
 
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Servidor = '192.168.0.94'
@@ -19,8 +19,25 @@ Write-Output "=== VERIFICACAO DE $Computador (servidor $Servidor) ==="
 $ping = Test-Connection -ComputerName $Computador -Count 2 -Quiet -ErrorAction SilentlyContinue
 Write-Output "Ping ................ $(if($ping){'OK'}else{'FALHA'})"
 
-$porta = Test-NetConnection -ComputerName $Computador -Port 10050 -InformationLevel Quiet -WarningAction SilentlyContinue
-Write-Output "Porta 10050 (agente) . $(if($porta){'ABERTA'}else{'FECHADA — agente NAO esta rodando'})"
+# NAO usar "$porta" aqui: variaveis do PowerShell sao CASE-INSENSITIVE e este
+# valor SOBRESCREVIA $Porta (4598, lido do server-port.txt) com um booleano -
+# a URL do proxy virava http://192.168.0.94:True/zabbix-api. Nome distinto.
+$portaAgente = Test-NetConnection -ComputerName $Computador -Port 10050 -InformationLevel Quiet -WarningAction SilentlyContinue
+Write-Output "Porta 10050 (agente) . $(if($portaAgente){'ABERTA'}else{'FECHADA — agente NAO esta rodando'})"
+
+# Login no painel ANTES do proxy /zabbix-api: o proxy exige SESSAO do app
+# (requireAuthApi no server.cjs). A API direta em 8081 nao precisa de sessao.
+$sess = $null
+try {
+    $credPainel = @{ username = 'admin'; senha = 'admin123' } | ConvertTo-Json -Compress
+    $null = Invoke-WebRequest -SessionVariable sess -Uri ("http://" + $Servidor + ":" + $Porta + "/api/auth/login") -Method Post -ContentType 'application/json' -Body $credPainel -TimeoutSec 8
+} catch { $sess = $null }
+
+function Chamar-Zabbix([string]$Uri, [string]$Body, [int]$Timeout = 10) {
+    $p = @{ Uri = $Uri; Method = 'Post'; Body = $Body; ContentType = 'application/json-rpc'; TimeoutSec = $Timeout }
+    if ($sess) { $p.WebSession = $sess }
+    Invoke-RestMethod @p
+}
 
 $apis = @("http://$Servidor`:8081/api_jsonrpc.php", "http://$Servidor`:$Porta/zabbix-api")
 $auth = $null
@@ -28,7 +45,7 @@ $apiOk = $null
 foreach ($api in $apis) {
     try {
         $body = @{ jsonrpc = '2.0'; method = 'user.login'; params = @{ username = 'Admin'; password = $Senha }; id = 1 } | ConvertTo-Json -Compress
-        $r = Invoke-RestMethod -Uri $api -Method Post -Body $body -ContentType 'application/json-rpc' -TimeoutSec 10
+        $r = Chamar-Zabbix $api $body
         if ($r.result) { $auth = $r.result; $apiOk = $api; break }
     } catch {}
 }
@@ -43,12 +60,18 @@ try {
         params = @{
             output = @('hostid', 'host', 'status')
             selectInterfaces = @('ip', 'available', 'error')
-            filter = @{ host = @($Computador) }
         }
     } | ConvertTo-Json -Compress -Depth 8
-    $hosts = (Invoke-RestMethod -Uri $apiOk -Method Post -Body $body2 -ContentType 'application/json-rpc' -TimeoutSec 10).result
-    if ($hosts -and $hosts.Count -gt 0) {
-        $h = $hosts[0]; $i = ($h.interfaces)[0]
+    $hosts = (Chamar-Zabbix $apiOk $body2).result
+    # Casa por NOME (COMPUTERNAME - e assim que os hosts sao criados) OU por
+    # IP da interface. O filtro antigo so por $Computador nunca achava nada
+    # quando o parametro era o IP e o host se chamava pelo nome (ou vice-versa).
+    $alvo = "$Computador"
+    $h = @($hosts | Where-Object {
+        $_.host -eq $alvo -or (@($_.interfaces | ForEach-Object { "$($_.ip)" }) -contains $alvo)
+    }) | Select-Object -First 1
+    if ($h) {
+        $i = ($h.interfaces)[0]
         Write-Output "Host Zabbix ......... $($h.host) (id $($h.hostid)), status $($h.status)"
         Write-Output "Interface ........... $($i.ip), disponibilidade: $($i.available) (1=agente ON, 0=OFF)"
         if ($i.available -eq '1') { Write-Output '>>> AGENTE CONECTADO — OK!' }

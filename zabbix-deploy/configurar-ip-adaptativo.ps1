@@ -1,4 +1,4 @@
-#Requires -RunAsAdministrator
+﻿#Requires -RunAsAdministrator
 <#
 .SYNOPSIS
   Opt-in: habilita "IP adaptativo" em agente Zabbix 2 no Windows.

@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # Iniciar/Reiniciar o servidor do Inventario TI (porta configuravel; padrao 4598)
 #
 # Uso:  powershell -ExecutionPolicy Bypass -File iniciar-servidor.ps1
