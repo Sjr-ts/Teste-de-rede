@@ -117,6 +117,21 @@ for /f "usebackq delims=" %%I in (`powershell -NoProfile -WindowStyle Hidden -Ex
 if not defined ZBX_SERVER set "ZBX_SERVER=127.0.0.1"
 call :log "[INFO] Servidor detectado: %ZBX_SERVER%"
 
+REM ---- Modo silencioso: se o PC ja esta saudavel, sai SEM reinstalar ----
+REM A tarefa ZabbixAgent-SilentInstall roda este bat em TODO boot/logon.
+REM Sem este trato, cada ligacao baixava o MSI (17.6 MB) e reinstalava tudo:
+REM boot lento + RISCO real de DUAS instalacoes simultaneas (tarefa silenciosa
+REM x instalacao manual) -> erro 1618/1603. So pula em modo silencioso e so
+REM quando o servico esta rodando E o cadastro no painel esta confirmado.
+if not "%SILENT%"=="1" goto :ja_instalado_fim
+sc query "Zabbix Agent 2" | findstr /i "RUNNING" >nul 2>&1
+if errorlevel 1 goto :ja_instalado_fim
+powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$ok=$false; try { $s=$null; $b=@{username='admin';senha='admin123'}|ConvertTo-Json -Compress; $null=Invoke-WebRequest -SessionVariable s -Uri ('http://%ZBX_SERVER%:%ZBX_PORT%/api/auth/login') -Method Post -ContentType 'application/json' -Body $b -TimeoutSec 8; $d=Invoke-RestMethod -WebSession $s -Uri ('http://%ZBX_SERVER%:%ZBX_PORT%/api/data') -TimeoutSec 8; $ok=@($d.computadores | Where-Object {$_.nomePc -eq $env:COMPUTERNAME}).Count -gt 0 } catch { }; if($ok){exit 0}else{exit 1}"
+if errorlevel 1 goto :ja_instalado_fim
+call :log "[OK] Ja instalado e cadastrado - pulando reinstalacao da tarefa silenciosa."
+exit /b 0
+:ja_instalado_fim
+
 REM ---- Baixa o MSI oficial se faltar ----
 REM (fluxo com goto: evita if/else aninhado que causa erro de parse no cmd)
 if exist "%MSI_PATH%" goto :msi_presente
@@ -155,6 +170,12 @@ exit /b 1
 
 :msi_erro
 call :log "[ERRO] Falha no MSI. Codigo %MSI_RC%. Log: %TEMP%\zabbix_msi.log"
+REM Motivo TECNICO extraido do log verbose do proprio MSI pelo instalar-msi.ps1.
+REM Sem isto o suporte teria que pedir %TEMP%\zabbix_msi.log em TODA visita.
+if not exist "%TEMP%\zabbix-msi-motivo.txt" goto :msi_erro_sem_motivo
+call :log "[ERRO] Motivo tecnico do MSI:"
+for /f "usebackq delims=" %%L in ("%TEMP%\zabbix-msi-motivo.txt") do call :log "[ERRO]   %%L"
+:msi_erro_sem_motivo
 if "%SILENT%"=="0" pause
 exit /b 1
 

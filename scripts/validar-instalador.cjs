@@ -53,6 +53,26 @@ check(msiPs.includes('SERVER='), 'instalar-msi.ps1 deve aceitar SERVER');
 check(msiPs.includes("(\"'\" + $MsiPath + \"'\")") || msiPs.includes(`('"' + $MsiPath + '"')`), 'instalar-msi.ps1 deve citar o caminho do MSI');
 check(!/\$args\s*=/.test(msiPs), 'instalar-msi.ps1 nao deve usar a variavel automatica $args');
 check(ler('INSTALAR.ps1').includes('msi='), 'resultado deve incluir trecho do log do MSI');
+// ---- Regressao PC VERONICA 09/12/2026: espera infinita do Windows Installer ----
+// Get-Process -Name msiexec contava o hospede do servico (-Embedding):
+// "1 msiexec em execucao" por 5 MINUTOS, 6 tentativas esperando ~70s cada e
+// NENHUMA chegou a rodar o MSI. Alem disso o msiexec sem timeout travava o
+// instalador inteiro quando a transacao morria (1603).
+check(msiPs.includes('Installer-Real-Ocupado'), 'instalar-msi.ps1 deve detectar instalacao REAL (ignora hospede msiexec)');
+check(!/Get-Process\s+-Name\s+'msiexec'/.test(msiPs), 'instalar-msi.ps1 nao deve contar TODO msiexec (hospede do servico)');
+check(msiPs.includes('Get-CimInstance') && msiPs.includes('CommandLine'), 'instalar-msi.ps1 deve ler a linha de comando do msiexec');
+check(msiPs.includes('Esperar-InstallerLivre 15'), 'instalar-msi.ps1 deve ter espera limitada (15s) - nunca ~7 minutos');
+check(msiPs.includes('WaitForExit('), 'instalar-msi.ps1 deve esperar o msiexec com timeout');
+check(msiPs.includes('taskkill.exe /PID'), 'instalar-msi.ps1 deve matar o msiexec travado');
+check(msiPs.includes('WindowsInstaller.Installer'), 'instalar-msi.ps1 deve enumerar produtos via COM (residuo = 1603)');
+check(msiPs.includes('zabbix-msi-motivo.txt'), 'instalar-msi.ps1 deve extrair o motivo tecnico do MSI (1603 sem diagnostico)');
+check(ler('instalar-tudo.bat').includes('zabbix-msi-motivo.txt'), 'bat deve imprimir o motivo tecnico do MSI');
+check(ler('instalar-tudo.bat').includes('Ja instalado e cadastrado'), 'bat deve pular reinstalacao quando ja saudavel (tarefa silenciosa x manual = 1618)');
+const desPsNovo = ler('desinstalar.ps1');
+check(!/Get-Process\s+-Name\s+'msiexec'/.test(desPsNovo), 'desinstalar.ps1 nao deve contar TODO msiexec (hospede do servico)');
+check(desPsNovo.includes('Installer-Real-Ocupado'), 'desinstalar.ps1 deve detectar instalacao REAL');
+check((desPsNovo.match(/WaitForExit\(/g) || []).length >= 2, 'desinstalar.ps1 deve ter timeout em todo msiexec /x');
+check(ler('INSTALAR.ps1').includes('$batExit = -1'), 'INSTALAR.ps1 deve ter fallback quando o exit do bat vem vazio');
 // Regressao: saida elevada devia sempre 0 (mostrava CONCLUIDOS em falha)
 const instPs = ler('INSTALAR.ps1');
 check(instPs.includes('$saida'), 'INSTALAR.ps1 deve calcular codigo de saida');

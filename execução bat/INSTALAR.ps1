@@ -373,6 +373,14 @@ $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', "`"$bat`" /silen
     -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput $batOutFile -RedirectStandardError $batErrFile
 $batExit = Esperar-ComProgresso $proc @($batLog, $batOutFile, $batErrFile) -Registrar:$Elevado
+# REGRESSAO (log do PC 09/12): "instalar-tudo.bat terminou (exit=)" - o
+# ExitCode chegou VAZIO e o resumo perdia o codigo real. Captura defensiva:
+# tenta o ExitCode direto no processo e, se ainda assim falhar, -1 (erro).
+if ($null -eq $batExit -or "$batExit" -eq '') {
+    $batExit = -1
+    try { if ($proc.HasExited) { $batExit = $proc.ExitCode } } catch { }
+    if ($null -eq $batExit -or "$batExit" -eq '') { $batExit = -1 }
+}
 Write-Host '  ---- fim do instalar-tudo.bat ----' -ForegroundColor Cyan
 Write-Host ''
 $batOut = @()
@@ -403,7 +411,7 @@ if (Test-Path -LiteralPath $batOutFile) {
 $msiLog = Join-Path $env:TEMP 'zabbix_msi.log'
 if ($motivoFalha -match 'MSI' -and (Test-Path -LiteralPath $msiLog)) {
     $todasMsi = @(Get-Content -LiteralPath $msiLog -ErrorAction SilentlyContinue | Where-Object { "$_".Trim() })
-    $msiLinhas = @($todasMsi | Where-Object { $_ -match 'error|1603|1639|fail' } | Select-Object -Last 4)
+    $msiLinhas = @($todasMsi | Where-Object { $_ -match '(?i)return value 3|actual error code|fatal error|being used by another|error|1603|1639|fail' } | Select-Object -Last 4)
     if ($msiLinhas.Count -eq 0) { $msiLinhas = @($todasMsi | Select-Object -Last 3) }
     if ($msiLinhas.Count -gt 0) { $motivoFalha = $motivoFalha + ' ; msi=' + ($msiLinhas -join ' ; ') }
 }

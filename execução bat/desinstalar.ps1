@@ -272,18 +272,46 @@ $svcRemovido = 'ausente'
 $dirRemovido = 'ausente'
 
 $msi = Join-Path $dir 'zabbix_agent2-7.0.31-windows-amd64-openssl.msi'
-# Espera Installer livre antes do /x (evita 1618)
-for ($w = 0; $w -lt 15; $w++) {
-    $ocupado = @(Get-Process -Name 'msiexec' -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID })
-    if ($ocupado.Count -eq 0) { break }
+
+# Deteccao REAL de instalacao em andamento (mesmo do instalar-msi.ps1):
+# Get-Process -Name msiexec contava o hospede do servico Windows Installer
+# (msiexec -Embedding), que fica de residuo - a espera NUNCA terminava.
+# So contam processos com linha de comando de instalacao REAL (/i /x /f...).
+function Installer-Real-Ocupado {
+    try {
+        $procs = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='msiexec.exe'" -ErrorAction Stop)
+        foreach ($p in $procs) {
+            $cl = "$($p.CommandLine)"
+            if ($cl -match '(?i)(^|[\s"=])(/i|/x|/f|/uninstall|/update)([\s"]|$)') { return $true }
+        }
+        return $false
+    } catch {
+        try {
+            $m = [System.Threading.Mutex]::TryOpenExisting('Global\_MSIExecute')
+            if ($m) { $m.Dispose(); return $true }
+        } catch { }
+        return $false
+    }
+}
+
+# Espera CURTA (max 16s) antes do /x (evita 1618) - teto para nao travar
+for ($w = 0; $w -lt 8; $w++) {
+    if (-not (Installer-Real-Ocupado)) { break }
+    if ($w -eq 0) { Log 'Aguardando OUTRA instalacao do Windows Installer terminar...' 'AVISO' }
     Start-Sleep -Seconds 2
 }
 $msiLogPath = '"' + (Join-Path $env:TEMP 'zabbix_uninstall_msi.log') + '"'
 if (Test-Path -LiteralPath $msi) {
     Log 'Desinstalando pelo MSI baixado...'
     try {
-        $px = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', ('"' + $msi + '"'), '/qn', '/norestart', '/l*v', $msiLogPath) -Wait -PassThru -WindowStyle Hidden
-        Log ("msiexec /x (msi) retornou " + $px.ExitCode)
+        $px = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', ('"' + $msi + '"'), '/qn', '/norestart', '/l*v', $msiLogPath) -PassThru -WindowStyle Hidden
+        # SEM -Wait: um msiexec pendurado travaria o desinstalador para sempre.
+        if (-not $px.WaitForExit(120000)) {
+            try { & taskkill.exe /PID $px.Id /T /F 2>$null | Out-Null } catch { }
+            Log 'AVISO: msiexec /x (msi) travou apos 120s - morto.' 'AVISO'
+        } else {
+            Log ("msiexec /x (msi) retornou " + $px.ExitCode)
+        }
     } catch { Log ('AVISO: msiexec /x falhou: ' + $_.Exception.Message) 'AVISO' }
 } else {
     Log 'MSI ausente; procurando GUID no registro...'
@@ -291,23 +319,29 @@ if (Test-Path -LiteralPath $msi) {
     foreach ($chave in $chaves) {
         foreach ($item in (Get-ChildItem -LiteralPath $chave -ErrorAction SilentlyContinue)) {
             $p = Get-ItemProperty -LiteralPath $item.PSPath -ErrorAction SilentlyContinue
-            if ($p -and $p.DisplayName -like 'Zabbix Agent 2*') {
+            if ($p -and "$($p.DisplayName)" -match '(?i)zabbix') {
                 $guid = Split-Path -LiteralPath $item.PSPath -Leaf
                 Log ("Desinstalando GUID " + $guid)
                 try {
-                    $px = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $guid, '/qn', '/norestart', '/l*v', $msiLogPath) -Wait -PassThru -WindowStyle Hidden
-                    Log ("msiexec /x (" + $guid + ") retornou " + $px.ExitCode)
+                    $px = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $guid, '/qn', '/norestart', '/l*v', $msiLogPath) -PassThru -WindowStyle Hidden
+                    # SEM -Wait: msiexec pendurado travaria o desinstalador.
+                    if (-not $px.WaitForExit(120000)) {
+                        try { & taskkill.exe /PID $px.Id /T /F 2>$null | Out-Null } catch { }
+                        Log 'AVISO: msiexec /x (GUID) travou apos 120s - morto.' 'AVISO'
+                    } else {
+                        Log ("msiexec /x (" + $guid + ") retornou " + $px.ExitCode)
+                    }
                 } catch { Log ('AVISO: msiexec /x GUID falhou: ' + $_.Exception.Message) 'AVISO' }
             }
         }
     }
 }
 
-# Espera o Windows Installer ficar livre (evita 1618 no /x)
-for ($w = 0; $w -lt 20; $w++) {
-    $ocupado = @(Get-Process -Name 'msiexec' -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID })
-    if ($ocupado.Count -eq 0) { break }
-    Log ("Aguardando Windows Installer livre (" + $ocupado.Count + " msiexec)...") 'AVISO'
+# Espera o Windows Installer ficar livre (evita 1618) - deteccao REAL e
+# teto de 16s (antes: 40s contando o hospede -Embedding, que nao termina)
+for ($w = 0; $w -lt 8; $w++) {
+    if (-not (Installer-Real-Ocupado)) { break }
+    Log 'Aguardando Windows Installer livre (outra instalacao em andamento)...' 'AVISO'
     Start-Sleep -Seconds 2
 }
 
