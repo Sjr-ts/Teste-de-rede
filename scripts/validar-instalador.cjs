@@ -34,6 +34,20 @@ const msiPs = ler('instalar-msi.ps1');
 check(msiPs.includes('Esperar-InstallerLivre'), 'instalar-msi.ps1 deve esperar o Windows Installer');
 check(msiPs.includes('1618'), 'instalar-msi.ps1 deve tratar 1618');
 check(msiPs.includes('Obter-ProductCode'), 'instalar-msi.ps1 deve desinstalar o produto anterior');
+// Regressao REAL (log do PC 09/12): msiexec retornava 0 mas o script dizia
+// "Falha ... 0 em com SERVER" e apagava a instalacao. Causa: Log usava
+// Write-Output e poluia o retorno de Executar-Msi com um array de logs;
+// `if ($rc -eq 0)` dava FALSE. Esperar-InstallerLivre tambem era afetado.
+check(/function Log\([\s\S]{0,1400}?Write-Host \$linha/.test(msiPs),
+    'instalar-msi.ps1: Log deve usar Write-Host (Write-Output polui retorno)');
+check(!/function Log\([\s\S]{0,1400}?Write-Output \$linha/.test(msiPs),
+    'instalar-msi.ps1: Log NAO pode usar Write-Output');
+check(msiPs.includes('PSChildName'), 'instalar-msi.ps1: usar PSChildName (Split-Path -LiteralPath -Leaf e ambiguo no PS 5.1)');
+check(!/Split-Path -LiteralPath \$item\.PSPath -Leaf/.test(msiPs),
+    'instalar-msi.ps1: nao usar Split-Path -LiteralPath -Leaf (PS 5.1)');
+check(/\$rc = @\(Executar-Msi[\s\S]{0,120}?Select-Object -Last 1/.test(msiPs),
+    'instalar-msi.ps1: rc deve ser escalar');
+
 check(msiPs.includes('SERVER='), 'instalar-msi.ps1 deve aceitar SERVER');
 // Regressao: Start-Process nao adiciona aspas - caminho com "execução bat" quebrava o msiexec
 check(msiPs.includes("(\"'\" + $MsiPath + \"'\")") || msiPs.includes(`('"' + $MsiPath + '"')`), 'instalar-msi.ps1 deve citar o caminho do MSI');

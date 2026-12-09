@@ -13,7 +13,13 @@ $ErrorActionPreference = 'Continue'
 function Log([string]$msg) {
     $linha = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
     if ($LogPath) { try { Add-Content -LiteralPath $LogPath -Value $linha -Encoding UTF8 } catch { } }
-    Write-Output $linha
+    # CRITICO: Write-Output polui o VALOR DE RETORNO das funcoes. Executar-Msi
+    # devolvia @('[log]...','[log]... retornou 0',0) em vez de so 0, e
+    # `if ($rc -eq 0)` dava FALSE: msiexec retornava 0 mas o script dizia
+    # "Falha ... 0 em com SERVER" e APAGAVA a instalacao recem-feita. O mesmo
+    # acontecia em Esperar-InstallerLivre (array de logs = true). Write-Host
+    # escreve no console (o .bat/INSTALAR.ps1 captura) SEM entrar no pipeline.
+    Write-Host $linha
 }
 
 function Esperar-InstallerLivre([int]$timeoutSeg = 45) {
@@ -50,7 +56,10 @@ function Obter-ProductCode {
         foreach ($item in (Get-ChildItem -LiteralPath $chave -ErrorAction SilentlyContinue)) {
             $p = Get-ItemProperty -LiteralPath $item.PSPath -ErrorAction SilentlyContinue
             if ($p -and $p.DisplayName -like 'Zabbix Agent 2*') {
-                return (Split-Path -LiteralPath $item.PSPath -Leaf)
+                # PSChildName e estavel no Windows PowerShell 5.1;
+                # Split-Path -LiteralPath + -Leaf era AmbiguousParameterSet
+                # no 5.1 (erro real visto no PC de teste).
+                return $item.PSChildName
             }
         }
     }
@@ -113,7 +122,9 @@ foreach ($t in $tentativas) {
         # Entre tentativas, limpa de novo se a anterior falhou
         if ($n -gt 1) { Parar-Agente; Start-Sleep -Seconds 3 }
 
-        $rc = Executar-Msi $t.Args ($t.Rotulo + ' tentativa ' + $n)
+        # Defesa extra: garante ESCALAR, mesmo que outra funcao venha a
+        # imprimir no pipeline no futuro (array quebraria `-eq 0`).
+        $rc = @(Executar-Msi $t.Args ($t.Rotulo + ' tentativa ' + $n)) | Select-Object -Last 1
         $ultimoRc = $rc
         if ($rc -eq 0 -or $rc -eq 3010) {
             Log 'MSI instalado com sucesso.'
