@@ -30,6 +30,8 @@ chcp 65001 >nul 2>&1
 
 set "SILENT=0"
 if /i "%~1"=="/silent" set "SILENT=1"
+REM Flag REAL de sucesso: so vira 1 quando o cadastro no painel for confirmado.
+set "REGISTRO_OK=0"
 
 REM ---- Logfile/titulo (antes: bloco if/else) ----
 if "%SILENT%"=="1" goto :cfg_silent
@@ -202,6 +204,7 @@ if errorlevel 1 goto :registro_aviso
 :registro_verificar
 powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$sess=$null; $cred=@{username='admin';senha='admin123'}|ConvertTo-Json -Compress; $null=Invoke-WebRequest -SessionVariable sess -Uri ('http://%ZBX_SERVER%:%ZBX_PORT%/api/auth/login') -Method Post -ContentType 'application/json' -Body $cred -TimeoutSec 10; $d=Invoke-RestMethod -WebSession $sess -Uri ('http://%ZBX_SERVER%:%ZBX_PORT%/api/data') -TimeoutSec 15; $c=@($d.computadores | Where-Object {$_.nomePc -eq $env:COMPUTERNAME}); if($c.Count -gt 0){exit 0}else{exit 1}"
 if errorlevel 1 goto :registro_aviso
+set "REGISTRO_OK=1"
 call :log "[OK] PC cadastrado e confirmado no painel: %COMPUTERNAME%"
 goto :registro_fim
 :registro_aviso
@@ -327,13 +330,27 @@ REM Dados REAIS lidos da propria aplicacao (sem senha, somente leitura).
 call :log "[INFO] Consultando monitoramento em tempo real..."
 powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "try { $pc='http://%ZBX_SERVER%:%ZBX_PORT%'; $sess=$null; $body=@{username='admin';senha='admin123'}|ConvertTo-Json -Compress; $null=Invoke-WebRequest -SessionVariable sess -Uri ($pc+'/api/auth/login') -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 10; $s=Invoke-RestMethod -WebSession $sess -Uri ($pc+'/api/monitor/sistema') -TimeoutSec 10; $z=Invoke-RestMethod -WebSession $sess -Uri ($pc+'/api/zabbix/resumo') -TimeoutSec 10; $pct=[char]37; $cpu=if($null -ne $s.cpu.usoPct){[string]$s.cpu.usoPct+$pct}else{'?'}; $ram=if($null -ne $s.memoria.usoPct){[string]$s.memoria.usoPct+$pct}else{'?'}; $dd=($s.disco.discos | Select-Object -First 1); $disco=if($dd -and $null -ne $dd.usoPct){[string]$dd.usoPct+$pct}else{'?'}; $ip=($s.rede | Select-Object -First 1).ip; Write-Output ('  PC: '+$s.hostname+'  IP: '+$ip); Write-Output ('  CPU: '+$cpu+'   RAM: '+$ram+'   Disco: '+$disco+'   Uptime: '+$s.uptime.uptimeHumano); Write-Output ('  Zabbix: '+$z.zabbix.disponiveis+' disponiveis / '+$z.zabbix.totalHosts+' hosts  |  '+$z.problemas.total+' problemas ('+$z.problemas.criticos+' criticos)'); Write-Output ('  Painel em tempo real: '+$pc+'/acesso-automatico.html') } catch { Write-Output ('  Monitoramento indisponivel: '+$_.Exception.Message) }"
 
+if "%REGISTRO_OK%"=="1" goto :fim_log_ok
+call :log "[FIM] FALHOU: PC nao cadastrado. Host=%COMPUTERNAME% Server=%ZBX_SERVER%"
+goto :fim_log
+:fim_log_ok
 call :log "[FIM] Concluido. Host=%COMPUTERNAME% Server=%ZBX_SERVER%"
+:fim_log
 
 REM ---- Resumo / abertura do painel (antes: bloco if que quebrava e rodava
 REM      "pause" mesmo em modo silencioso -> travava para sempre) ----
 if "%SILENT%"=="1" goto :fim_silent
 echo.
 echo  ============================================================
+if "%REGISTRO_OK%"=="1" goto :resumo_ok
+echo   INSTALACAO FALHOU - PC NAO CADASTRADO NO PAINEL!
+echo   Veja %TEMP%\zabbix-registro-pc.log e %TEMP%\zabbix-install.log
+echo   O instalador de 1 clique abrira o motivo no Bloco de Notas.
+echo  ============================================================
+echo.
+pause
+exit /b 1
+:resumo_ok
 echo   INSTALACAO CONCLUIDA!
 echo   Host: %COMPUTERNAME%  ^|  Servidor detectado: %ZBX_SERVER%
 echo   Zabbix:  http://%ZBX_SERVER%:8081  (Admin / %ZBX_SENHA%)
@@ -344,4 +361,7 @@ start "" "http://%ZBX_SERVER%:%ZBX_PORT%/acesso-automatico.html"
 pause
 :fim_silent
 
-exit /b 0
+REM Codigo REAL: cadastro confirmado -> 0; sem cadastro -> 1 (FALHOU).
+if "%REGISTRO_OK%"=="1" exit /b 0
+call :log "[ERRO] PC NAO cadastrado no painel - instalacao NAO concluida."
+exit /b 1

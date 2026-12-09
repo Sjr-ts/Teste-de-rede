@@ -205,6 +205,61 @@ Log '=== INSTALADOR INVENTARIO TI ==='
 Log "scriptDir = $scriptDir"
 Log "usuario   = $([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
 
+# ------------------------------------------------------ valida a copia da pasta
+# Copia ANTIGA / ZIP baixado antes da correcao: instalar-tudo.bat em LF faz o
+# CMD cortar cada comando ('et', 'f', 'title' -> 'itle', 'color' -> 'olor'...)
+# e NADA roda, enquanto o proprio .bat ainda imprime "INSTALACAO CONCLUIDA!"
+# no fim. Falha RAPIDO e com motivo, antes ate do UAC, para nao enganar.
+$batCheck = Join-Path $scriptDir 'instalar-tudo.bat'
+$copiaInvalida = $null
+if (-not (Test-Path -LiteralPath $batCheck)) {
+    $copiaInvalida = 'instalar-tudo.bat ausente nesta pasta'
+} else {
+    $bytesBat = [System.IO.File]::ReadAllBytes($batCheck)
+    $lfSoltos = 0
+    for ($i = 1; $i -lt $bytesBat.Length; $i++) {
+        if ($bytesBat[$i] -eq 10 -and $bytesBat[$i - 1] -ne 13) { $lfSoltos++ }
+    }
+    if ($lfSoltos -gt 0) {
+        $copiaInvalida = ('instalar-tudo.bat com ' + $lfSoltos + ' linha(s) LF sem CRLF - copia antiga/ invalida')
+    }
+}
+if (-not $copiaInvalida) {
+    foreach ($arquivoCheck in @('server-ip.txt', 'server-port.txt', 'detect-server.ps1', 'instalar-msi.ps1', 'gravar-config.ps1', 'registrar-pc.ps1')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $scriptDir $arquivoCheck))) { $copiaInvalida = $arquivoCheck + ' ausente nesta pasta'; break }
+    }
+}
+if (-not $copiaInvalida) {
+    $ipCheck = (Get-Content -LiteralPath (Join-Path $scriptDir 'server-ip.txt') -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($ipCheck) { $ipCheck = "$ipCheck".Trim() }
+    if ($ipCheck -ne '192.168.0.94') {
+        $copiaInvalida = 'server-ip.txt=' + $(if ($ipCheck) { $ipCheck } else { 'vazio' }) + ' (oficial: 192.168.0.94)'
+    }
+}
+if (-not $copiaInvalida) {
+    $portaCheck = (Get-Content -LiteralPath (Join-Path $scriptDir 'server-port.txt') -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($portaCheck) { $portaCheck = "$portaCheck".Trim() }
+    if ($portaCheck -ne '4598') {
+        $copiaInvalida = 'server-port.txt=' + $(if ($portaCheck) { $portaCheck } else { 'vazio' }) + ' (oficial: 4598)'
+    }
+}
+if ($copiaInvalida) {
+    $motivoCopia = $copiaInvalida + '. Apague esta pasta, baixe o main ATUAL do GitHub (ZIP ou git pull) e copie a pasta "execução bat" INTEIRA de novo. Servidor oficial: 192.168.0.94:4598.'
+    $linhaTecnicaCopia = '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] STATUS=ERRO | motivo=' + $motivoCopia
+    Resultado 'ERRO' $motivoCopia
+    Log $motivoCopia 'ERRO'
+    FecharResultado 'INSTALACAO FALHOU' @(
+        'Status   : FALHOU (copia antiga/incompleta)',
+        ('Motivo   : ' + $copiaInvalida),
+        'Servidor : 192.168.0.94:4598'
+    ) 'Baixe o codigo ATUAL do main, copie a pasta "execução bat" inteira e rode de novo. Se houver residuo, rode DESINSTALAR-1-CLIQUE.vbs primeiro.' $linhaTecnicaCopia
+    Write-Host ''
+    Write-Host '  INSTALACAO FALHOU - copia antiga/incompleta da pasta.' -ForegroundColor Red
+    Write-Host ('  ' + $copiaInvalida) -ForegroundColor Yellow
+    Write-Host ''
+    Finalizar 1
+}
+
 # ---------------------------------------------------------------- passo 1/2
 if (-not (EhAdmin)) {
     Resultado 'AGUARDANDO' 'Aguardando elevacao UAC'
@@ -376,10 +431,36 @@ if ($server) {
     catch { Log "Falha ao abrir navegador: $($_.Exception.Message)" 'ERRO' }
 }
 
+# --------------------------------------------- verificacao REAL do cadastro
+# O .bat avisa em log quando registrar-pc.ps1 falha, mas ainda sai 0. Sem
+# esta checagem o painel poderia dizer "CONCLUIDO" com o PC AUSENTE (foi o
+# que aconteceu no PC de teste: nenhum registro chegou ao servidor).
+$cadastroConfirmado = $false
+$cadastroErro = ''
+if ($server) {
+    try {
+        $sess = $null
+        $cred = @{ username = 'admin'; senha = 'admin123' } | ConvertTo-Json -Compress
+        $null = Invoke-WebRequest -SessionVariable sess -Uri ($server + '/api/auth/login') -Method Post -ContentType 'application/json' -Body $cred -TimeoutSec 10
+        $dadosPainel = Invoke-RestMethod -WebSession $sess -Uri ($server + '/api/data') -TimeoutSec 15
+        $cadastroConfirmado = @($dadosPainel.computadores | Where-Object { "$($_.nomePc)" -eq $env:COMPUTERNAME }).Count -gt 0
+    } catch {
+        $cadastroErro = $_.Exception.Message
+    }
+    if ($cadastroConfirmado) { Log "Cadastro CONFIRMADO no painel: $env:COMPUTERNAME" 'OK' }
+    else {
+        $motivoCad = 'PC ' + $env:COMPUTERNAME + ' NAO cadastrado no painel'
+        if ($cadastroErro) { $motivoCad += ' (' + $cadastroErro + ')' }
+        $motivoCad += ' - veja %TEMP%\zabbix-registro-pc.log e %TEMP%\zabbix-install.log'
+        $motivoFalha = if ($motivoFalha -eq 'sem detalhe nos logs') { $motivoCad } else { $motivoFalha + ' ; ' + $motivoCad }
+        Log $motivoCad 'ERRO'
+    }
+}
+
 # ---------------------------------------------------------------- resumo
 Write-Host ''
 Write-Host '  ============================================================' -ForegroundColor Cyan
-if ($batExit -ne 0) {
+if ($batExit -ne 0 -or ($server -and -not $cadastroConfirmado)) {
     Write-Host '   INSTALACAO FALHOU — motivo: ' + $motivoFalha -ForegroundColor Red
     Write-Host '   Veja instalar-resultado.txt e instalar.log nesta pasta.' -ForegroundColor Yellow
 } elseif ($server) {
@@ -395,8 +476,8 @@ Write-Host '  ============================================================' -For
 Write-Host ''
 # Pausa/read e saida: ver bloco final ($saida). Com -Elevado a janela original
 # espera com -Wait e mostrara o resultado com o codigo REAL de saida.
-$estadoFinal = if ($batExit -ne 0) { 'ERRO' } elseif (-not $server) { 'AVISO' } else { 'OK' }
-$detalheFinal = 'batExit=' + $batExit + ' | servidor=' + $(if ($server) { $server } else { 'nao-encontrado' }) + ' | painel=' + $(if ($server) { 'aberto' } else { 'nao-aberto' }) + ' | motivo=' + $motivoFalha
+$estadoFinal = if ($batExit -ne 0) { 'ERRO' } elseif (-not $server) { 'AVISO' } elseif (-not $cadastroConfirmado) { 'ERRO' } else { 'OK' }
+$detalheFinal = 'batExit=' + $batExit + ' | servidor=' + $(if ($server) { $server } else { 'nao-encontrado' }) + ' | painel=' + $(if ($server) { 'aberto' } else { 'nao-aberto' }) + ' | cadastro=' + $(if ($cadastroConfirmado) { 'ok' } else { 'ausente' }) + ' | motivo=' + $motivoFalha
 Resultado $estadoFinal $detalheFinal
 
 # Codigo de saida CORRETO em qualquer modo. Antes, no modo -Elevado, o script
@@ -412,7 +493,8 @@ $hostServidor = if ($server) { ($server -replace '^http://', '') } else { '' }
 if ($estadoFinal -eq 'ERRO') {
     FecharResultado 'INSTALACAO FALHOU' @(
         ('Status   : FALHOU (exit ' + $saida + ')'),
-        ('Servico  : ver instalar.log - a instalacao NAO foi concluida'),
+        ('Cadastro : ' + $(if ($cadastroConfirmado) { 'ok' } else { 'AUSENTE - o PC NAO aparece no painel' })),
+        ('Servico  : ver instalar.log - quando batExit=0 o agente pode estar ativo, mas a instalacao NAO foi concluida'),
         ('Servidor : ' + $(if ($server) { $server } else { 'nao encontrado' })),
         ('Motivo   : ' + $motivoFalha)
     ) 'Corrija o motivo acima e execute o instalador de novo. Se houver residuo de tentativas anteriores, rode DESINSTALAR-1-CLIQUE.vbs antes de reinstalar.' $linhaTecnica
@@ -425,6 +507,7 @@ if ($estadoFinal -eq 'ERRO') {
 } else {
     FecharResultado 'INSTALACAO CONCLUIDA COM SUCESSO' @(
         'Status   : CONCLUIDO',
+        ('Cadastro : CONFIRMADO no painel (' + $env:COMPUTERNAME + ')'),
         ('Servidor : ' + $server),
         ('Painel   : ' + $painel),
         'Login    : admin / admin123',

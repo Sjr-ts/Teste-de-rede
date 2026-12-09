@@ -20,7 +20,7 @@
     {
       "id": 3,
       "nomePc": "TERM-NOT-TI",
-      "ipAddress": "192.168.0.128",
+      "ipAddress": "10.0.0.54",
       "status": "ATIVO",
       "dataCadastro": "2026-12-02T17:48:03.248Z",
       "departamento": "TI",
@@ -7859,5 +7859,5 @@
     }
   ],
   "alertas": [],
-  "_rev": 306
+  "_rev": 307
 }

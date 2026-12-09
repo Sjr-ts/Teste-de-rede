@@ -156,6 +156,28 @@ for (const nome of ['INSTALAR.ps1', 'detect-server.ps1', 'CRIAR-ATALHOS.ps1', 'r
     const txt = ler(nome);
     check(txt.includes('server-port.txt'), nome + ' deve ler server-port.txt');
 }
+// ================= CADASTRO REAL + COPIA ANTIGA (LF) =====================
+// O PC de teste nunca apareceu no painel/Zabbix: o .bat LF nao rodava e
+// ainda imprimia "INSTALACAO CONCLUIDA!" incondicionalmente. Agora:
+// - INSTALAR.ps1 falha RAPIDO se o .bat tiver LF sem CRLF ou faltar arquivo;
+// - so declara CONCLUIDO se o cadastro do PC for CONFIRMADO via /api/data;
+// - o .bat so imprime CONCLUIDA e sai 0 se REGISTRO_OK=1.
+check(inst2.includes('$bytesBat') && inst2.includes('$lfSoltos'),
+    'INSTALAR.ps1 deve detectar instalar-tudo.bat em LF e falhar rapido');
+check(inst2.includes('$copiaInvalida'), 'INSTALAR.ps1 deve apontar copia antiga/incompleta');
+check(inst2.includes('INSTALACAO FALHOU'), 'INSTALAR.ps1 deve dizer FALHOU na copia invalida');
+check(inst2.includes('$cadastroConfirmado'), 'INSTALAR.ps1 deve verificar o cadastro no painel');
+check(inst2.includes('/api/data'), 'INSTALAR.ps1 deve consultar /api/data para confirmar cadastro');
+check(inst2.includes("cadastro=' + $(if ($cadastroConfirmado) { 'ok' } else { 'ausente' })"),
+    'INSTALAR.ps1 deve registrar cadastro=ausente no STATUS final');
+check(bat.includes('REGISTRO_OK'), 'instalar-tudo.bat deve controlar sucesso pelo cadastro');
+check(bat.includes('if "%REGISTRO_OK%"=="1" exit /b 0'), 'instalar-tudo.bat so pode sair 0 com cadastro confirmado');
+check(bat.includes('INSTALACAO FALHOU - PC NAO CADASTRADO NO PAINEL!'),
+    'instalar-tudo.bat nao pode imprimir CONCLUIDA sem cadastro');
+const batSemComentarios = bat.split(/\r?\n/).filter(l => !/^\s*REM\b/i.test(l) && !/^\s*::/.test(l)).join('\n');
+check(!/\bif\b[^\r\n]*\([^\r\n]*\)\s*else\s*\(/i.test(batSemComentarios),
+    'instalar-tudo.bat nao pode usar bloco if (...) else (...) - quebra o cmd');
+
 // ================= FIM DE LINHA CRLF (cmd.exe EXIGE em .bat) =================
 // Bug real: pasta copiada via ZIP com .bat em LF -> CMD trunca comandos
 // ('et', 'f', 'itle'...) e nada roda. Todo script Windows precisa CRLF e
